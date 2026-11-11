@@ -1,0 +1,29 @@
+RewriteEngine On
+
+# index.html must never be served from browser cache: it names the hashed
+# bundles, and a stale copy points at assets a deploy has already deleted.
+# The hashed files themselves never change, so they can be cached for good.
+<IfModule mod_headers.c>
+  <FilesMatch "^index\.html$">
+    Header set Cache-Control "no-cache, must-revalidate"
+  </FilesMatch>
+  <If "%{REQUEST_URI} =~ m#^/assets/#">
+    Header set Cache-Control "public, max-age=31536000, immutable"
+  </If>
+</IfModule>
+
+# Let the API and its subpath live under /server as normal (no rewrite needed —
+# Apache already routes into server/public via its own .htaccess).
+RewriteCond %{REQUEST_URI} ^/server/ [NC]
+RewriteRule ^ - [L]
+
+# Serve real files/directories (JS, CSS, images, uploads) directly
+RewriteCond %{REQUEST_FILENAME} -f [OR]
+RewriteCond %{REQUEST_FILENAME} -d
+RewriteRule ^ - [L]
+
+# Everything else is a client-side route — hand it to the SPA and let
+# React Router (createBrowserRouter) resolve it. Without this, a direct
+# link or hard refresh on e.g. /property/villa-tiruvannamalai 404s at the
+# Apache level before React ever loads.
+RewriteRule ^ /index.html [L]

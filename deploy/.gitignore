@@ -1,0 +1,18 @@
+# User-uploaded photos/videos live only on the live server — never commit or
+# overwrite them. Folders are kept via .gitkeep so uploads have somewhere to land.
+server/public/uploads/**
+!server/public/uploads/**/
+!server/public/uploads/**/.gitkeep
+
+# Live secrets: the server's own .env must never be replaced by a deploy.
+server/.env
+server/.env.production
+
+# Runtime data written by the live server
+server/storage/logs/*
+server/storage/cache/*
+server/storage/tmp/*
+server/storage/backups/*
+!server/storage/**/.gitkeep
+
+server/vendor/

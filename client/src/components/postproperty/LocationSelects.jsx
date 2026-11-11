@@ -1,0 +1,117 @@
+import { useEffect, useState } from "react";
+import SearchableSelect from "../common/SearchableSelect";
+import { api } from "../../lib/api";
+import { englishOf, tamilOf } from "../../lib/bilingual";
+
+/**
+ * Cascading District -> City -> Area picker backed by the Master Location
+ * API (per the requirements doc: "the application must not store location
+ * values manually inside forms"). Each dropdown stays disabled until its
+ * parent value is selected.
+ *
+ * value: { districtId, district, cityId, city, areaId, locality }
+ * onChange(patch) merges into the parent form's state.
+ * showArea=false drops the third dropdown for forms that only need a city.
+ */
+export default function LocationSelects({ value, onChange, areaLabel = "Locality / Area", areaRequired = false, showArea = true }) {
+  const [districts, setDistricts] = useState([]);
+  const [cities, setCities] = useState([]);
+  const [areas, setAreas] = useState([]);
+
+  useEffect(() => { api.get("/master/districts").then(setDistricts).catch(() => {}); }, []);
+
+  // Fetching-on-parent-change lives in effects; clearing the *previous*
+  // parent's stale options lives in the event handlers below (an effect
+  // shouldn't setState synchronously outside its async callback).
+  useEffect(() => {
+    if (!value.districtId) return;
+    api.get(`/master/cities/${value.districtId}`).then(setCities).catch(() => setCities([]));
+  }, [value.districtId]);
+
+  useEffect(() => {
+    if (!showArea || !value.cityId) return;
+    setAreas([]);
+    // New location module: reads cached localities from MySQL, and on a cold
+    // city triggers an Overpass fetch server-side before returning. Falls back
+    // to the legacy /master/areas endpoint so cities without coordinates
+    // (older seed) still show whatever areas exist locally.
+    api.get(`/localities/${value.cityId}`, { limit: 500 })
+      .then((data) => setAreas(Array.isArray(data) ? data : []))
+      .catch(() => {
+        api.get(`/master/areas/${value.cityId}`)
+          .then(setAreas)
+          .catch(() => setAreas([]));
+      });
+  }, [showArea, value.cityId]);
+
+  // Districts, cities and areas all carry latitude/longitude in the master
+  // tables, so each selection also reports the coordinates of what was picked.
+  // The map pin follows them (see `locationHint` in MapPinPicker), which saves
+  // the poster dragging the marker across the state on every new listing.
+  const coordsOf = (row, precision) =>
+    row?.latitude != null && row?.longitude != null
+      ? { lat: Number(row.latitude), lng: Number(row.longitude), precision }
+      : null;
+
+  const onDistrictChange = (e) => {
+    const districtId = e.target.value;
+    const district = districts.find((d) => String(d.id) === districtId);
+    setCities([]);
+    setAreas([]);
+    onChange({
+      districtId, district: district?.name || "",
+      cityId: "", city: "", areaId: "", locality: "",
+      locationCoords: coordsOf(district, "district"),
+    });
+  };
+
+  const onCityChange = (e) => {
+    const cityId = e.target.value;
+    const city = cities.find((c) => String(c.id) === cityId);
+    setAreas([]);
+    onChange({
+      cityId, city: city?.name || "", areaId: "", locality: "",
+      locationCoords: coordsOf(city, "city"),
+    });
+  };
+
+  // Areas come from two sources: /master/areas returns rows with ids, but
+  // /localities returns Nominatim rows with only {name}. Keying by name works
+  // for both — otherwise nominatim rows all share value="undefined" and only
+  // the first click ever registers.
+  const onAreaChange = (e) => {
+    const name = e.target.value;
+    const area = areas.find((a) => a.name === name);
+    // A cold city served live by Nominatim returns names with no coordinates;
+    // passing null there leaves the pin on the city, which is still right.
+    onChange({ areaId: area?.id || "", locality: name, locationCoords: coordsOf(area, "locality") });
+  };
+
+  return (
+    <div className="space-y-4">
+      <SearchableSelect
+        label="District"
+        value={value.districtId || ""}
+        onChange={onDistrictChange}
+        options={[{ value: "", label: "Select district" }, ...districts.map((d) => ({ value: String(d.id), label: englishOf(d), ta: tamilOf(d) }))]}
+        placeholder="Search district…"
+      />
+      <SearchableSelect
+        label="City / Town"
+        value={value.cityId || ""}
+        onChange={onCityChange}
+        disabled={!value.districtId}
+        options={[{ value: "", label: value.districtId ? "Select city" : "Select district first" }, ...cities.map((c) => ({ value: String(c.id), label: englishOf(c), ta: tamilOf(c) }))]}
+        placeholder="Search city…"
+      />
+      {showArea && <SearchableSelect
+        label={`${areaLabel}${areaRequired ? "" : " (optional)"}`}
+        value={value.locality || ""}
+        onChange={onAreaChange}
+        disabled={!value.cityId}
+        options={[{ value: "", label: value.cityId ? "Select locality" : "Select city first" }, ...areas.map((a) => ({ value: a.name, label: englishOf(a), ta: tamilOf(a) }))]}
+        placeholder="Search locality…"
+      />}
+    </div>
+  );
+}

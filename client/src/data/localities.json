@@ -1,0 +1,12 @@
+{
+  "Chennai": ["Adyar","Anna Nagar","Velachery","T Nagar","Nungambakkam","OMR","ECR","Porur","Tambaram","Perungudi","Mylapore","Guindy","Sholinganallur","Medavakkam","Kilpauk"],
+  "Coimbatore": ["RS Puram","Saibaba Colony","Peelamedu","Race Course","Vadavalli","Singanallur","Ganapathy","Sundarapuram","Kovaipudur","Thudiyalur"],
+  "Madurai": ["Anna Nagar","KK Nagar","Tallakulam","Simmakkal","Vilangudi","Iyer Bungalow","Uthangudi","Villapuram","Byepass Road","Alagar Kovil Road"],
+  "Tiruchirappalli": ["Srirangam","Thiruvanaikoil","Thillai Nagar","Cantonment","KK Nagar","Woraiyur","Puthur","Karumandapam","Ariyamangalam","Crawford"],
+  "Salem": ["Fairlands","Suramangalam","Hasthampatti","Alagapuram","Ammapet","Kondalampatti","Yercaud Road","Shevapet"],
+  "Tirunelveli": ["Palayamkottai","Vannarpettai","Melapalayam","Perumalpuram","Reddiyarpatti","Maharaja Nagar"],
+  "Erode": ["Perundurai Road","Nasiyanur","Thindal","Surampatti","Karungalpalayam","Bhavani"],
+  "Vellore": ["Katpadi","Sathuvachari","Bagayam","Gandhi Nagar","Thorapadi"],
+  "Thanjavur": ["Medical College Road","Vallam","Nanjikkottai","Ramanathapuram","Karanthai"],
+  "Tiruppur": ["Avinashi Road","Kumaran Nagar","Mangalam","Perumanallur","Kongu Nagar"]
+}

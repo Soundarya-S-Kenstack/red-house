@@ -1,0 +1,1 @@
+import{a as e}from"./createLucideIcon-GCs_TYxL.js";import{t}from"./ListPage-D9qBwFYK.js";var n=e();function r(){return(0,n.jsx)(t,{listingType:`rent`,title:`Rent Homes across Tamil Nadu`,subtitle:`Furnished, semi & unfurnished options`})}export{r as default};

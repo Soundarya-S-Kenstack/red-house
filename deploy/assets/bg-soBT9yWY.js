@@ -1,0 +1,1 @@
+var e=`/assets/bg-ButCmtm0.webp`;export{e as t};

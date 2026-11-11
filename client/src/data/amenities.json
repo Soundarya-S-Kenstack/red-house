@@ -1,0 +1,22 @@
+[
+  { "id": "lift", "label": "Lift", "icon": "ArrowUpDown" },
+  { "id": "power_backup", "label": "Power Backup", "icon": "BatteryCharging" },
+  { "id": "parking", "label": "Parking", "icon": "Car" },
+  { "id": "gym", "label": "Gym", "icon": "Dumbbell" },
+  { "id": "pool", "label": "Swimming Pool", "icon": "Waves" },
+  { "id": "clubhouse", "label": "Clubhouse", "icon": "Landmark" },
+  { "id": "garden", "label": "Garden", "icon": "Trees" },
+  { "id": "kids_play", "label": "Kids Play Area", "icon": "Baby" },
+  { "id": "cctv", "label": "CCTV", "icon": "Camera" },
+  { "id": "security", "label": "24x7 Security", "icon": "ShieldCheck" },
+  { "id": "rainwater", "label": "Rainwater Harvesting", "icon": "CloudRain" },
+  { "id": "vaastu", "label": "Vaastu Compliant", "icon": "Compass" },
+  { "id": "wifi", "label": "Wi-Fi", "icon": "Wifi" },
+  { "id": "servant", "label": "Servant Quarter", "icon": "UserRound" },
+  { "id": "solar", "label": "Solar", "icon": "Sun" },
+  { "id": "gas", "label": "Piped Gas", "icon": "Flame" },
+  { "id": "temple", "label": "Temple Nearby", "icon": "Church" },
+  { "id": "school", "label": "School Nearby", "icon": "GraduationCap" },
+  { "id": "hospital", "label": "Hospital Nearby", "icon": "Cross" },
+  { "id": "metro", "label": "Metro/Bus Access", "icon": "TrainFront" }
+]

@@ -1,0 +1,112 @@
+@import url("https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap");
+/* Outfit carries no Tamil glyphs, so Tamil text would otherwise fall back to
+   whatever the OS picks — inconsistent metrics between platforms and, on some
+   Windows installs, tofu. Noto Sans Tamil is loaded for every [lang="ta"] run
+   (see the rule below) so Tamil renders identically everywhere. */
+@import url("https://fonts.googleapis.com/css2?family=Noto+Sans+Tamil:wght@400;500;600;700&display=swap");
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html, body, #root { height: 100%; }
+  body {
+    @apply bg-white text-ink font-sans antialiased;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+  h1, h2, h3, h4 { @apply text-ink font-semibold tracking-tight; }
+  a { @apply text-brand hover:text-brand-dark; }
+  :focus-visible { @apply outline-none ring-2 ring-brand ring-offset-2 ring-offset-white rounded; }
+
+  /* Form controls carry a heavier border than the rest of the page chrome so
+     an empty input reads as an editable field instead of dissolving into the
+     white background. Applied at the element level so every raw <input>,
+     <select> and <textarea> is covered — including the many written with
+     their own border-slate-200 utilities — without touching the card and
+     divider borders that share the lighter `line` token.
+     Utility classes still win over these base rules, so any control that
+     genuinely needs a different border (error states, dark surfaces) can
+     still opt out. */
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
+  select,
+  textarea {
+    @apply border-line-strong;
+  }
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):hover,
+  select:hover,
+  textarea:hover {
+    @apply border-ink-muted;
+  }
+  /* Checkboxes and radios are small, so they need the darker edge even more
+     to stay visible when unchecked. */
+  [type="checkbox"], [type="radio"] {
+    @apply border-line-strong border-2;
+  }
+}
+
+@layer components {
+  .container-app { @apply container mx-auto px-4 sm:px-6 lg:px-8; }
+  .card { @apply bg-white border border-line rounded-2xl shadow-card; }
+  /* Chips double as form controls (condition, tenant type, filters), so they
+     take the heavier form border rather than the lighter chrome one. */
+  .chip {
+    @apply inline-flex items-center gap-1 px-3 py-1 rounded-full text-sm border border-line-strong bg-white hover:bg-surface-muted hover:border-ink-muted transition;
+  }
+  .chip-active {
+    @apply bg-brand-light border-brand text-brand-dark;
+  }
+  .skeleton {
+    @apply bg-gradient-to-r from-slate-200 via-slate-100 to-slate-200 bg-[length:200%_100%] animate-shimmer rounded;
+  }
+  .btn { @apply inline-flex items-center justify-center gap-2 font-medium rounded-lg transition disabled:opacity-50 disabled:pointer-events-none; }
+  .btn-primary { @apply btn bg-brand text-white hover:bg-brand-dark hover:text-white; }
+  .btn-accent { @apply btn bg-brand-accent text-white hover:bg-brand-accentDark hover:text-white; }
+  .btn-ghost { @apply btn bg-transparent text-ink hover:bg-surface-muted; }
+  .btn-outline { @apply btn border border-line-strong bg-white text-ink hover:bg-surface-muted hover:border-ink-muted; }
+  .btn-sm { @apply px-3 py-1.5 text-sm; }
+  .btn-md { @apply px-4 py-2 text-sm; }
+  .btn-lg { @apply px-5 py-3 text-base; }
+  .link-muted { @apply text-ink-secondary hover:text-ink; }
+}
+
+/* Admin panel scope: re-skin shared components to the green primary without
+   touching the public (blue) site. Applied via the .admin-scope wrapper. */
+@layer components {
+  .admin-scope .btn-primary { @apply bg-admin text-white hover:bg-admin-dark; }
+  .admin-scope .chip-active { @apply bg-admin-light border-admin text-admin-dark; }
+  /* Force the Outfit family on every element in the admin panel, including
+     form controls that otherwise inherit the browser default font. */
+  .admin-scope, .admin-scope * { font-family: theme("fontFamily.sans"); }
+}
+
+/* Every Tamil run is marked `lang="ta"` by the Bilingual components, which is
+   both the styling hook and the correct signal for screen readers and the
+   browser's own line-breaking. Declared after .admin-scope so admin tables get
+   real Tamil glyphs too rather than being forced back to Outfit.
+
+   Tamil's taller glyphs sit noticeably small next to Outfit at the same px
+   size, so the slight leading bump keeps stacked English/Tamil pairs from
+   colliding without changing the font-size the caller asked for. */
+[lang="ta"],
+.admin-scope [lang="ta"],
+.admin-scope *[lang="ta"] {
+  font-family: "Noto Sans Tamil", "Latha", "Nirmala UI", theme("fontFamily.sans");
+  line-height: 1.55;
+  /* Long place names (e.g. திருவொற்றியூர்) must wrap inside narrow cards and
+     table cells rather than forcing the layout to scroll sideways. */
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+
+/* Thin green scrollbar for horizontally-scrolling admin tables on small screens. */
+.admin-table-scroll::-webkit-scrollbar { height: 6px; }
+.admin-table-scroll::-webkit-scrollbar-track { background: transparent; }
+.admin-table-scroll::-webkit-scrollbar-thumb { background: #05966955; border-radius: 9999px; }
+.admin-table-scroll::-webkit-scrollbar-thumb:hover { background: #05966999; }
+.admin-table-scroll { scrollbar-width: thin; scrollbar-color: #05966955 transparent; }
+
+.scrollbar-thin::-webkit-scrollbar { height: 6px; width: 6px; }
+.scrollbar-thin::-webkit-scrollbar-thumb { @apply bg-line rounded; }
+
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }

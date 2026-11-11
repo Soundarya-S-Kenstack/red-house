@@ -1,0 +1,17 @@
+RewriteEngine On
+
+# Let the API and its subpath live under /server as normal (no rewrite needed —
+# Apache already routes into server/public via its own .htaccess).
+RewriteCond %{REQUEST_URI} ^/server/ [NC]
+RewriteRule ^ - [L]
+
+# Serve real files/directories (JS, CSS, images, uploads) directly
+RewriteCond %{REQUEST_FILENAME} -f [OR]
+RewriteCond %{REQUEST_FILENAME} -d
+RewriteRule ^ - [L]
+
+# Everything else is a client-side route — hand it to the SPA and let
+# React Router (createBrowserRouter) resolve it. Without this, a direct
+# link or hard refresh on e.g. /property/villa-tiruvannamalai 404s at the
+# Apache level before React ever loads.
+RewriteRule ^ /index.html [L]

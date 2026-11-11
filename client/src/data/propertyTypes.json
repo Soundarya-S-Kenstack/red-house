@@ -1,0 +1,5 @@
+{
+  "residential": ["Apartment","Independent House","Villa","Builder Floor","Studio","Farmhouse"],
+  "commercial": ["Office","Retail Shop","Warehouse","Showroom","Co-working","Industrial"],
+  "plot": ["Residential Plot","Commercial Plot","Agricultural Land","Industrial Plot"]
+}

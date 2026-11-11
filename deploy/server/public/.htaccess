@@ -1,0 +1,23 @@
+RewriteEngine On
+
+# Apache strips the Authorization header before PHP sees it when PHP runs as
+# CGI/FastCGI (the XAMPP default), so every Bearer-token request 401s with
+# "Authentication required". Re-expose it as HTTP_AUTHORIZATION.
+RewriteCond %{HTTP:Authorization} .
+RewriteRule ^ - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+
+# Listing photos are public. The share button downloads them in the browser
+# to attach them to the WhatsApp share, which needs CORS whenever the site and
+# the API are on different origins (e.g. the Vite dev server).
+<IfModule mod_headers.c>
+  <FilesMatch "\.(jpe?g|png|webp|gif)$">
+    Header set Access-Control-Allow-Origin "*"
+  </FilesMatch>
+</IfModule>
+
+# Serve real files (e.g. /uploads/...) directly
+RewriteCond %{REQUEST_FILENAME} -f
+RewriteRule ^ - [L]
+
+# Everything else goes through the front controller
+RewriteRule ^ index.php [L]

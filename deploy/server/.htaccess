@@ -1,0 +1,16 @@
+# Only public/ is meant to be reachable over HTTP. When the whole server/
+# folder sits under the web root (XAMPP here, and /server/public in
+# production), everything beside it was downloadable or executable:
+# .env (JWT_SECRET, DB_PASSWORD), .git, storage/logs (OTPs, reset tokens),
+# and database/seeders/*.php, which anyone could run.
+Options -Indexes
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteRule ^(?!public(/|$)) - [F,L]
+</IfModule>
+
+# Fallback when mod_rewrite is unavailable: at least never serve dotfiles.
+<FilesMatch "^\.">
+    Require all denied
+</FilesMatch>

@@ -1,0 +1,32 @@
+import { Outlet, ScrollRestoration } from "react-router-dom";
+import Navbar from "./components/layout/Navbar";
+import MobileNav from "./components/layout/MobileNav";
+import Footer from "./components/layout/Footer";
+import Toast from "./components/common/Toast";
+import LoginModal from "./components/auth/LoginModal";
+import SignupModal from "./components/auth/SignupModal";
+import ForgotPasswordModal from "./components/auth/ForgotPasswordModal";
+import CompareBar from "./components/property/CompareBar";
+
+export default function App() {
+  // No global filter reset here. It used to fire whenever the path wasn't a
+  // list page — including property detail pages — so opening a result and
+  // going back always wiped the user's search. ListPage now hydrates from the
+  // URL on every query change, which makes the URL the single source of truth.
+  return (
+    <div className="min-h-full flex flex-col">
+      <Navbar />
+      <main className="flex-1">
+        <Outlet />
+      </main>
+      <Footer />
+      <MobileNav />
+      <CompareBar />
+      <LoginModal />
+      <SignupModal />
+      <ForgotPasswordModal />
+      <Toast />
+      <ScrollRestoration />
+    </div>
+  );
+}

@@ -1,0 +1,28 @@
+# Secrets and credentials
+.env
+.env.local
+server/.env.production
+deploy/server/.env.production
+wa.php
+**/database/seeders/reset_super_admin.sql
+
+# Packaged deploy bundle (generated from deploy/, includes the seeder above)
+deploy.zip
+
+# User uploads (photos, KYC documents) live only on the servers
+server/public/uploads/**
+!server/public/uploads/**/
+!server/public/uploads/**/.gitkeep
+
+# Runtime data: logs, cache, temp files, database backups
+server/storage/**
+!server/storage/**/
+!server/storage/**/.gitkeep
+
+# Browser test artifacts (console logs and page snapshots)
+.playwright-mcp/
+
+# Dependencies, builds, logs
+node_modules/
+vendor/
+*.log

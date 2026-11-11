@@ -1,0 +1,1 @@
+async function e({title:e,url:t=window.location.href,toast:n}={}){if(navigator.share)try{return await navigator.share({title:e,url:t}),!0}catch(e){if(e?.name===`AbortError`)return!1}try{return await navigator.clipboard.writeText(t),n?.(`Link copied`,`success`),!0}catch{return n?.(`Couldn't copy the link`,`danger`),!1}}export{e as t};
