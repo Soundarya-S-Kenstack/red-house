@@ -1,8 +1,7 @@
 # Secrets and credentials
 .env
-.env.local
-server/.env.production
-deploy/server/.env.production
+.env.*
+!.env.example
 wa.php
 **/database/seeders/reset_super_admin.sql
 
