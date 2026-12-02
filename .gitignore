@@ -25,3 +25,8 @@ server/storage/**
 node_modules/
 vendor/
 *.log
+
+# Local AI-assistant tooling and skills (not part of the app)
+/.agents/
+/.claude/
+/agent/
