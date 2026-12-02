@@ -6,15 +6,12 @@ import {
   Camera,
   CircleCheck,
   Handshake,
-  Home as HomeIcon,
   IndianRupee,
   MapPin,
   MapPinned,
   Megaphone,
-  Quote,
   ShieldCheck,
   Sparkles,
-  Star,
   Users,
 } from "lucide-react";
 import Container from "../components/common/Container";
@@ -22,6 +19,7 @@ import HeroBannerSlider from "../components/common/HeroBannerSlider";
 import HeroSearch from "../components/search/HeroSearch";
 import RecommendedProjects from "../components/property/RecommendedProjects";
 import HomeCarouselSection from "../components/common/HomeCarouselSection";
+import Testimonials from "../components/home/Testimonials";
 import PropertyCard from "../components/property/PropertyCard";
 import ProductCard from "../components/property/ProductCard";
 import ServiceCard from "../components/property/ServiceCard";
@@ -36,15 +34,6 @@ import heroBg from "../assets/bg.webp";
 import heroBg2 from "../assets/bg-2.webp";
 import heroBg3 from "../assets/bg-3.webp";
 
-const heroTrust = [
-  { icon: HomeIcon, title: "Verified Listings", desc: "Quality you can trust" },
-  { icon: MapPin, title: "Local Insights", desc: "Know your locality" },
-  { icon: ShieldCheck, title: "Safe & Secure", desc: "Transparent deals" },
-];
-
-// Owner CTA panel. The benefits were previously one run-on sentence
-// ("Zero brokerage, verified enquiries") that scanned as filler; split into
-// discrete claims so each one registers.
 const ownerBenefits = [
   { icon: IndianRupee, title: "Zero brokerage", desc: "List free. No commission on any deal you close." },
   { icon: BadgeCheck, title: "Verified enquiries", desc: "Every buyer is phone-verified before they reach you." },
@@ -61,18 +50,6 @@ const ownerStats = [
   { value: "38", label: "Districts covered" },
   { value: "4 min", label: "Average time to list" },
   { value: "100%", label: "Free for owners" },
-];
-
-// `role` and `city` were previously fused into one "Name, City" string, which
-// gave the quote no attribution weight. Split so the card can show who the
-// person is (buyer / seller / tenant) — the part that makes a review credible.
-const testimonials = [
-  { name: "Ramya", city: "Chennai", role: "Buyer", quote: "Found our first apartment in Adyar within 2 weeks. RERA verified — trust made easy." },
-  { name: "Balaji", city: "Coimbatore", role: "Seller", quote: "Sold my flat in RS Puram in 18 days. Red House's local agent network is unbeatable." },
-  { name: "Meena", city: "Trichy", role: "Buyer", quote: "Compare feature helped me shortlist 3 options in Srirangam. Clean UX." },
-  { name: "Karthik", city: "Madurai", role: "Tenant", quote: "Zero brokerage plan saved us ₹40k on our Anna Nagar rental. Owner contacted directly." },
-  { name: "Divya", city: "Salem", role: "Buyer", quote: "Filters actually match ground reality. Every listing had accurate photos and pricing." },
-  { name: "Suresh", city: "Vellore", role: "Owner", quote: "Posted my plot listing free and got 12 qualified enquiries in a week. Highly recommend." },
 ];
 
 // The photo backgrounds here were Unsplash hotlinks sitting behind a heavy
@@ -139,37 +116,12 @@ export default function Home() {
       <section className="relative text-ink -mt-[74px] overflow-hidden">
         <HeroBannerSlider images={heroImages} />
 
-        <Container className="relative z-10 pt-[132px] pb-40 lg:pt-[148px] lg:pb-48">
-          <div className="max-w-2xl">
-            {/* Tamil glyphs run wide: at the old 54px "பாக்கலாமா?" was ~390px
-                and got clipped by the section's overflow-hidden on a 375px
-                phone. 38px/46px keeps the word on one line down to 320px. */}
-            <h1 className="font-extrabold text-[#042042] text-[38px] min-[400px]:text-[46px] sm:text-7xl lg:text-[88px] leading-[1.15] tracking-tight [text-shadow:4px_4px_0_rgba(0,120,219,0.35)] flex flex-col gap-3 sm:gap-4 lg:gap-5">
-              <span className="block"># வீடு</span>
-              <span className="block">பாக்கலாமா?</span>
-            </h1>
-            {/* The hero sits on an admin-uploaded photo, so the supporting copy
-                gets its own frosted backdrop instead of relying on the image
-                being light where the text lands. */}
-            <p className="mt-5 inline-block rounded-full bg-white/80 px-3 py-1 text-sm sm:text-base font-medium text-ink-secondary backdrop-blur-sm">
-              Search smarter across Tamil Nadu properties
-            </p>
-
-            <div className="mt-8 hidden sm:flex flex-wrap gap-3 sm:gap-4">
-              {heroTrust.map(({ icon: Icon, title, desc }) => (
-                <div key={title} className="flex items-center gap-3 rounded-full bg-white/80 py-1 pl-1 pr-4 shadow-card backdrop-blur-sm">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-full bg-white ring-1 ring-line">
-                    <Icon className="h-5 w-5 text-brand" />
-                  </div>
-                  <div>
-                    <div className="text-sm font-semibold text-ink leading-tight">{title}</div>
-                    <div className="text-xs text-ink-secondary">{desc}</div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </Container>
+        {/* The banner image carries the message now — no overlaid copy. The
+            heading stays for screen readers and search engines, and the
+            spacer keeps the banner's height so the search card still
+            overlaps its bottom edge. */}
+        <h1 className="sr-only">Red House Properties — search properties across Tamil Nadu</h1>
+        <div className="relative z-10 h-[320px] sm:h-[400px] lg:h-[510px]" aria-hidden="true" />
 
         <div className="pointer-events-none absolute inset-x-0 bottom-0">
           <svg
@@ -311,192 +263,142 @@ export default function Home() {
       </section>
       )}
 
-      <section className="bg-surface-muted py-16">
+      {/* ── WHY RED HOUSE ─────────────────────────────────────────────────
+          Split layout: the argument on the left (sticky on desktop so it
+          stays in view while the proof points scroll past), four numbered
+          proof points on the right. Numbering + a stat footer per card reads
+          as evidence rather than a generic icon grid. */}
+      <section className="border-y border-line bg-surface-muted py-16 md:py-20">
         <Container>
-          <div className="mx-auto max-w-2xl text-center">
-            <span className="inline-flex items-center gap-2 rounded-full bg-brand-light px-3 py-1 text-xs font-semibold uppercase tracking-wide text-brand-dark">
-              <Sparkles className="h-3.5 w-3.5" />
-              Why Red House
-            </span>
-            <h2 className="mt-4 text-2xl font-bold text-ink md:text-3xl">
-              Built for Tamil Nadu, not adapted for it
-            </h2>
-            <p className="mt-3 text-sm leading-relaxed text-ink-secondary md:text-base">
-              Every listing, locality and channel partner on the platform is here because it
-              belongs to this state &mdash; not because a national database happened to cover it.
-            </p>
-          </div>
+          <div className="grid gap-10 lg:grid-cols-12 lg:gap-16">
+            <div className="lg:col-span-5 lg:sticky lg:top-28 lg:self-start">
+              <p className="text-xs font-bold uppercase tracking-[0.18em] text-brand">Why Red House</p>
+              <h2 className="mt-3 text-3xl font-extrabold leading-tight tracking-tight text-ink md:text-4xl">
+                Built for Tamil Nadu,
+                <span className="block text-brand">not adapted for it.</span>
+              </h2>
+              <p className="mt-4 max-w-md text-base leading-relaxed text-ink-secondary">
+                Every listing, locality and channel partner on the platform is here because it
+                belongs to this state &mdash; not because a national database happened to cover it.
+              </p>
 
-          <ul className="mt-10 grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-4">
-            {features.map(({ icon: Icon, title, desc, stat }) => (
-              <li
-                key={title}
-                className="group relative flex flex-col rounded-2xl border border-line bg-white p-6 shadow-card transition duration-200 hover:-translate-y-1 hover:border-brand/40 hover:shadow-pop"
-              >
-                <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-brand-light text-brand transition-colors duration-200 group-hover:bg-brand group-hover:text-white">
-                  <Icon className="h-6 w-6" />
-                </div>
-                <h3 className="mt-4 text-base font-semibold text-ink">{title}</h3>
-                <p className="mt-2 flex-1 text-sm leading-relaxed text-ink-secondary">{desc}</p>
-                <p className="mt-4 border-t border-line pt-3 text-xs font-semibold uppercase tracking-wide text-brand">
-                  {stat}
-                </p>
-              </li>
-            ))}
-          </ul>
+              <div className="mt-8 flex flex-wrap items-center gap-3">
+                <Link to="/buy" className="btn-primary btn-md inline-flex items-center gap-2">
+                  Browse properties
+                  <ArrowRight className="h-4 w-4" />
+                </Link>
+                <Link
+                  to="/about"
+                  className="inline-flex h-10 items-center rounded-lg px-4 text-sm font-semibold text-ink-secondary transition hover:bg-white hover:text-ink"
+                >
+                  About us
+                </Link>
+              </div>
+            </div>
+
+            <ol className="grid gap-px overflow-hidden rounded-2xl border border-line bg-line sm:grid-cols-2 lg:col-span-7">
+              {features.map(({ icon: Icon, title, desc, stat }, i) => (
+                <li key={title} className="group flex flex-col bg-white p-6 transition-colors duration-200 hover:bg-brand-light/40 md:p-7">
+                  <div className="flex items-start justify-between">
+                    <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-light text-brand transition-colors duration-200 group-hover:bg-brand group-hover:text-white">
+                      <Icon className="h-5 w-5" aria-hidden="true" />
+                    </div>
+                    <span className="text-sm font-bold tabular-nums text-ink-muted/60" aria-hidden="true">
+                      {String(i + 1).padStart(2, "0")}
+                    </span>
+                  </div>
+                  <h3 className="mt-5 text-lg font-bold text-ink">{title}</h3>
+                  <p className="mt-2 flex-1 text-sm leading-relaxed text-ink-secondary">{desc}</p>
+                  <p className="mt-5 inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-brand">
+                    <CircleCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                    {stat}
+                  </p>
+                </li>
+              ))}
+            </ol>
+          </div>
         </Container>
       </section>
 
-      <section className="overflow-hidden py-16">
-        <div className="container-app">
-          <div className="mx-auto max-w-2xl text-center">
-            <span className="inline-flex items-center gap-2 rounded-full bg-brand-accentLight px-3 py-1 text-xs font-semibold uppercase tracking-wide text-brand-accentDark">
-              <Star className="h-3.5 w-3.5 fill-brand-accentDark" />
-              Customer stories
-            </span>
-            <h2 className="mt-4 text-2xl font-bold text-ink md:text-3xl">What our customers say</h2>
-            <p className="mt-3 text-sm leading-relaxed text-ink-secondary md:text-base">
-              Real buyers, sellers, owners and tenants across Tamil Nadu.
-            </p>
-          </div>
+      <Testimonials />
 
-          <dl className="mx-auto mt-8 flex max-w-lg items-center justify-center divide-x divide-line rounded-xl border border-line bg-surface-muted">
-            {[
-              { value: "4.8/5", label: "Average rating" },
-              { value: "12,000+", label: "Deals closed" },
-              { value: "38", label: "Districts served" },
-            ].map(({ value, label }) => (
-              <div key={label} className="flex-1 px-4 py-3 text-center">
-                <dt className="sr-only">{label}</dt>
-                <dd>
-                  <span className="block text-lg font-extrabold text-ink">{value}</span>
-                  <span className="mt-0.5 block text-[11px] uppercase tracking-wide text-ink-muted">
-                    {label}
-                  </span>
-                </dd>
-              </div>
-            ))}
-          </dl>
-        </div>
+      {/* ── OWNER CTA ─────────────────────────────────────────────────────
+          Brand panel with the pitch + benefits on the left and a solid white
+          "how it works" card on the right. The white card gives the primary
+          action the highest contrast on the page; the steps are joined by a
+          rail so they read as a sequence, not a list. */}
+      <section className="container-app pb-16 md:pb-20">
+        <div className="relative overflow-hidden rounded-3xl bg-brand-gradient text-white shadow-hero">
+          <div className="pointer-events-none absolute -right-20 -top-24 h-80 w-80 rounded-full bg-white/10 blur-3xl" />
+          <div className="pointer-events-none absolute -bottom-24 -left-16 h-72 w-72 rounded-full bg-brand-accent/25 blur-3xl" />
 
-        {/* The edge masks fade to the section's own background. They were
-            hardcoded `from-white`, so they showed as pale slabs whenever the
-            surrounding surface was not pure white. */}
-        <div className="relative mt-10">
-          <div className="pointer-events-none absolute inset-y-0 left-0 z-10 w-16 bg-gradient-to-r from-surface to-transparent md:w-24" />
-          <div className="pointer-events-none absolute inset-y-0 right-0 z-10 w-16 bg-gradient-to-l from-surface to-transparent md:w-24" />
-          <div className="group flex overflow-hidden">
-            {/* motion-reduce halts the scroll for users who ask the OS for less
-                animation; the track then wraps so no quote is stranded. */}
-            <ul className="flex shrink-0 animate-marquee gap-5 px-4 group-hover:[animation-play-state:paused] motion-reduce:animate-none motion-reduce:flex-wrap motion-reduce:justify-center">
-              {[...testimonials, ...testimonials].map((t, i) => (
-                <li
-                  key={`${t.name}-${i}`}
-                  aria-hidden={i >= testimonials.length}
-                  className="w-[320px] shrink-0 md:w-[380px]"
-                >
-                  <figure className="flex h-full flex-col rounded-2xl border border-line bg-white p-6 shadow-card transition duration-200 hover:-translate-y-1 hover:shadow-pop">
-                    <div className="flex items-center gap-0.5 text-brand-accent" aria-hidden="true">
-                      {[...Array(5)].map((_, n) => (
-                        <Star key={n} className="h-4 w-4 fill-brand-accent" />
-                      ))}
-                    </div>
-                    <Quote className="mt-4 h-6 w-6 text-brand/20" aria-hidden="true" />
-                    <blockquote className="mt-2 flex-1 text-sm leading-relaxed text-ink-secondary">
-                      {t.quote}
-                    </blockquote>
-                    <figcaption className="mt-5 flex items-center gap-3 border-t border-line pt-4">
-                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-light text-sm font-bold text-brand-dark">
-                        {t.name.charAt(0)}
-                      </span>
-                      <span className="min-w-0">
-                        <span className="block truncate text-sm font-semibold text-ink">{t.name}</span>
-                        <span className="block truncate text-xs text-ink-muted">
-                          {t.role} &middot; {t.city}
-                        </span>
-                      </span>
-                    </figcaption>
-                  </figure>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </div>
-      </section>
-
-      <section className="container-app pb-14">
-        <div className="relative overflow-hidden rounded-2xl bg-brand-gradient text-white shadow-hero">
-          <div className="pointer-events-none absolute -top-16 -right-10 h-64 w-64 rounded-full bg-white/10 blur-3xl" />
-          <div className="pointer-events-none absolute -bottom-16 -left-10 h-64 w-64 rounded-full bg-brand-accent/25 blur-3xl" />
-
-          <div className="relative grid gap-10 p-8 md:p-12 lg:grid-cols-12 lg:gap-12">
+          <div className="relative grid items-center gap-10 p-8 md:p-12 lg:grid-cols-12 lg:gap-14 lg:p-14">
             <div className="lg:col-span-7">
-              <div className="inline-flex items-center gap-2 rounded-full bg-white/15 px-3 py-1 text-xs font-semibold uppercase tracking-wide backdrop-blur-sm ring-1 ring-white/25">
-                <Sparkles className="h-3.5 w-3.5" />
-                For Owners
-              </div>
-              <h2 className="mt-4 text-2xl font-extrabold leading-tight md:text-4xl">
+              <p className="text-xs font-bold uppercase tracking-[0.18em] text-white/70">For property owners</p>
+              <h2 className="mt-3 text-3xl font-extrabold leading-tight tracking-tight text-white md:text-[2.75rem]">
                 Own a property in Tamil Nadu?
               </h2>
-              <p className="mt-3 max-w-xl text-base leading-relaxed text-white/80">
+              <p className="mt-4 max-w-xl text-base leading-relaxed text-white/80 md:text-lg">
                 List it free and reach thousands of buyers and tenants across the state &mdash;
                 without paying a rupee in brokerage.
               </p>
 
-              <ul className="mt-8 grid gap-5 sm:grid-cols-3">
+              <ul className="mt-8 space-y-4">
                 {ownerBenefits.map(({ icon: Icon, title, desc }) => (
-                  <li key={title}>
-                    <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-white/15 ring-1 ring-white/20">
-                      <Icon className="h-5 w-5" />
+                  <li key={title} className="flex gap-4">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/15 ring-1 ring-white/20">
+                      <Icon className="h-5 w-5" aria-hidden="true" />
                     </div>
-                    <h3 className="mt-3 text-sm font-semibold">{title}</h3>
-                    <p className="mt-1 text-sm leading-relaxed text-white/70">{desc}</p>
+                    <div>
+                      <h3 className="text-[15px] font-bold text-white">{title}</h3>
+                      <p className="mt-0.5 text-sm leading-relaxed text-white/70">{desc}</p>
+                    </div>
                   </li>
                 ))}
               </ul>
             </div>
 
             <div className="lg:col-span-5">
-              <div className="rounded-xl bg-white/10 p-6 ring-1 ring-white/20 backdrop-blur-sm">
-                <h3 className="text-xs font-semibold uppercase tracking-widest text-white/60">
-                  How it works
-                </h3>
-                <ol className="mt-4 space-y-4">
+              <div className="rounded-2xl bg-white p-6 text-ink shadow-2xl md:p-8">
+                <h3 className="text-xs font-bold uppercase tracking-[0.18em] text-ink-muted">How it works</h3>
+                <ol className="relative mt-6 space-y-6">
+                  <span className="absolute bottom-4 left-[19px] top-4 w-px bg-line" aria-hidden="true" />
                   {ownerSteps.map(({ icon: Icon, label }, i) => (
-                    <li key={label} className="flex items-center gap-3">
-                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/15 ring-1 ring-white/20">
-                        <Icon className="h-4 w-4" />
+                    <li key={label} className="relative flex items-center gap-4">
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-light text-brand ring-4 ring-white">
+                        <Icon className="h-[18px] w-[18px]" aria-hidden="true" />
                       </div>
-                      <span className="text-sm font-medium">
-                        <span className="text-white/50">{i + 1}.</span> {label}
-                      </span>
+                      <div>
+                        <span className="block text-[11px] font-bold uppercase tracking-wide text-brand">Step {i + 1}</span>
+                        <span className="block text-[15px] font-semibold text-ink">{label}</span>
+                      </div>
                     </li>
                   ))}
                 </ol>
 
                 <Link
                   to="/post-property"
-                  className="btn-accent btn-lg mt-6 w-full shadow-lg transition hover:-translate-y-0.5"
+                  className="btn-accent btn-lg mt-8 w-full justify-center shadow-lg transition hover:-translate-y-0.5"
                 >
                   Post Property &mdash; FREE
                   <ArrowRight className="h-4 w-4" />
                 </Link>
-                <p className="mt-3 flex items-center justify-center gap-1.5 text-xs text-white/60">
-                  <CircleCheck className="h-3.5 w-3.5" />
+                <p className="mt-3 flex items-center justify-center gap-1.5 text-xs text-ink-muted">
+                  <CircleCheck className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
                   No credit card. Live in under 5 minutes.
                 </p>
               </div>
             </div>
           </div>
 
-          <div className="relative border-t border-white/15">
+          <div className="relative border-t border-white/15 bg-black/10">
             <dl className="grid grid-cols-3 divide-x divide-white/15">
               {ownerStats.map(({ value, label }) => (
-                <div key={label} className="px-4 py-5 text-center">
+                <div key={label} className="px-4 py-5 text-center md:py-6">
                   <dt className="sr-only">{label}</dt>
                   <dd>
-                    <span className="block text-xl font-extrabold md:text-2xl">{value}</span>
-                    <span className="mt-0.5 block text-[11px] uppercase tracking-wide text-white/60 md:text-xs">
+                    <span className="block text-2xl font-extrabold tabular-nums md:text-3xl">{value}</span>
+                    <span className="mt-1 block text-[11px] font-medium uppercase tracking-wide text-white/60 md:text-xs">
                       {label}
                     </span>
                   </dd>

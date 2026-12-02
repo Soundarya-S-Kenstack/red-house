@@ -1,11 +1,11 @@
 import { useState } from "react";
-import { ArrowLeft, ArrowRight, Loader2, Shield, Sparkles, MapPin, Camera, User, Building2, FileText, PlayCircle, IndianRupee, Phone, LayoutGrid } from "lucide-react";
+import { ArrowLeft, ArrowRight, Loader2, Shield, Sparkles, MapPin, Camera, Building2, FileText, PlayCircle, IndianRupee, LayoutGrid } from "lucide-react";
 import Input from "../common/Input";
 import Select from "../common/Select";
 import LocationSelects from "./LocationSelects";
 import AmenitiesPicker from "./AmenitiesPicker";
 import ImageUploader from "./ImageUploader";
-import AgentDetailsStep from "./AgentDetailsStep";
+import AgentDetailsStep, { ACCOUNT_PHONE_MISSING } from "./AgentDetailsStep";
 import MapPinPicker from "../common/MapPinPicker";
 import PlotRowsEditor from "./PlotRowsEditor";
 import UnitPriceInput from "./UnitPriceInput";
@@ -55,10 +55,12 @@ const emptyForm = {
  *   Step 3: Extras & Description (loan available, description last)
  *   Step 4: Channel Partner Details + Review
  */
-export default function ProjectWizard({ onDone, onBack }) {
+export default function ProjectWizard({ onDone, onBack, lockedType }) {
   const [step, setStep] = useState(0);
   const projectTypes = useProjectTypes();
-  const [f, setF] = useState(emptyForm);
+  // Opened from ProjectTypeFlow the type was already picked there ("Layout"),
+  // so the field is shown read-only instead of as a second picker.
+  const [f, setF] = useState(() => (lockedType ? { ...emptyForm, type: lockedType } : emptyForm));
   const [submitting, setSubmitting] = useState(false);
   const toast = useUiStore((s) => s.showToast);
   const set = (k, v) => setF((s) => ({ ...s, [k]: v }));
@@ -91,9 +93,7 @@ export default function ProjectWizard({ onDone, onBack }) {
         break;
       case 3: {
         const a = f.agent;
-        if (!a.name?.trim()) errors.push("Contact name is required");
-        if (!/^[6-9]\d{9}$/.test(a.phone || "")) errors.push("Enter a valid 10-digit Indian mobile number");
-        if (!a.contactConsent) errors.push("Contact consent checkbox must be ticked");
+        if (!/^[6-9]\d{9}$/.test(a.phone || "")) errors.push(ACCOUNT_PHONE_MISSING);
         break;
       }
     }
@@ -127,8 +127,8 @@ export default function ProjectWizard({ onDone, onBack }) {
         launchDate: f.launchDate || undefined,
         district: f.district, city: f.city, locality: f.locality || undefined,
         address: f.address || undefined,
-        contactPhone: f.contactPhone || undefined,
-        whatsappPhone: f.whatsappPhone || undefined,
+        contactPhone: f.agent.phone || undefined,
+        whatsappPhone: f.agent.phone || undefined,
         aboutUs: f.aboutUs || undefined,
         totalUnits: f.totalUnits ? Number(f.totalUnits) : undefined,
         availableUnits: f.availableUnits ? Number(f.availableUnits) : undefined,
@@ -163,13 +163,18 @@ export default function ProjectWizard({ onDone, onBack }) {
         </div>
 
         <div className="p-4 sm:p-8 space-y-6 sm:space-y-8">
+          <AgentDetailsStep value={f.agent} onChange={(v) => set("agent", v)} />
           {step === 0 && (
             <div className="space-y-8">
               <FormBlock icon={Building2} title="Project Basics">
                 <div className="grid gap-4 sm:grid-cols-2">
                   <Input label="Project Title *" value={f.title} onChange={(e) => set("title", e.target.value)} />
-                  <Select label="Project Type *" value={f.type} onChange={(e) => set("type", e.target.value)}
+                  {lockedType ? (
+                    <Input label="Project Type" value={lockedType} disabled readOnly />
+                  ) : (
+                    <Select label="Project Type *" value={f.type} onChange={(e) => set("type", e.target.value)}
                     options={projectTypes.map((t) => ({ value: t.name, label: bilingualLabel(t) }))} />
+                  )}
                   <Input label="Developer Name" value={f.builder} onChange={(e) => set("builder", e.target.value)}
                     placeholder="e.g. Red House Developers" />
                   <Select label="Possession Status" value={f.possessionStatus} onChange={(e) => set("possessionStatus", e.target.value)}
@@ -208,16 +213,6 @@ export default function ProjectWizard({ onDone, onBack }) {
                 </div>
               </FormBlock>
 
-              <FormBlock icon={Phone} title="Contact Details">
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <Input label="Contact Number" value={f.contactPhone}
-                    onChange={(e) => set("contactPhone", e.target.value.replace(/\D/g, "").slice(0, 10))}
-                    inputMode="numeric" />
-                  <Input label="WhatsApp Number" value={f.whatsappPhone}
-                    onChange={(e) => set("whatsappPhone", e.target.value.replace(/\D/g, "").slice(0, 10))}
-                    inputMode="numeric" />
-                </div>
-              </FormBlock>
 
               <FormBlock icon={IndianRupee} title="Unit Price">
                 <UnitPriceInput
@@ -298,9 +293,6 @@ export default function ProjectWizard({ onDone, onBack }) {
 
           {step === 3 && (
             <div className="space-y-8">
-              <FormBlock icon={User} title="Channel Partner / Contact Details">
-                <AgentDetailsStep value={f.agent} onChange={(v) => set("agent", v)} />
-              </FormBlock>
 
               <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
                 <h4 className="text-xs font-extrabold uppercase tracking-widest text-slate-400 mb-4">Review</h4>

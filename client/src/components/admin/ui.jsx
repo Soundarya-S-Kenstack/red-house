@@ -1,5 +1,7 @@
+import { useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
-import { ArrowUpRight, ChevronDown } from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
+import Dropdown from "../common/Dropdown";
 import Badge from "../common/Badge";
 import EmptyState from "../common/EmptyState";
 import ErrorState from "../common/ErrorState";
@@ -7,24 +9,22 @@ import { ProgressRing } from "./Charts";
 import { cn } from "../../lib/cn";
 
 /**
- * Styled dropdown filter for admin pages. `options` = [{ value, label }].
- * A custom chevron replaces the native one and it picks up the green focus ring.
+ * Dropdown filter for admin pages. `options` = [{ value, label }]. Renders the
+ * shared custom listbox in the admin (green) accent; `onChange(e)` still
+ * receives `e.target.value` like a native <select>.
  */
-export function Select({ value, onChange, options = [], className, ...rest }) {
+export function Select({ value, onChange, options = [], className, disabled, name, "aria-label": ariaLabel }) {
   return (
-    <div className={cn("relative", className)}>
-      <select
-        value={value}
-        onChange={onChange}
-        className="w-full appearance-none h-10 pl-3 pr-9 rounded-lg border border-line bg-white text-sm text-ink font-medium focus:border-admin focus:ring-admin cursor-pointer"
-        {...rest}
-      >
-        {options.map((o) => (
-          <option key={o.value} value={o.value}>{o.label}</option>
-        ))}
-      </select>
-      <ChevronDown className="w-4 h-4 absolute right-3 top-1/2 -translate-y-1/2 text-ink-muted pointer-events-none" />
-    </div>
+    <Dropdown
+      value={value}
+      onChange={onChange}
+      options={options}
+      disabled={disabled}
+      name={name}
+      tone="admin"
+      aria-label={ariaLabel}
+      className={className}
+    />
   );
 }
 
@@ -83,13 +83,37 @@ export function StatusBadge({ value }) {
  * A bordered card wrapping a horizontally-scrollable table with an advanced,
  * green-themed header. Pass `<Thead>`/`<Th>` for the head and `<Tr>`/`<Td>`
  * for the body. On small screens the table scrolls horizontally with a thin
- * green scrollbar so no data is lost on mobile/tablet.
+ * green scrollbar on tablets; below 768px each row becomes a labelled card.
  */
 export function TableCard({ children, className }) {
+  const tableRef = useRef(null);
+
+  // Phones show each row as a stacked card (index.css `.rt-cards`), with every
+  // cell labelled by its column heading. The headings are copied onto the
+  // cells as data-label here, so no page has to pass labels itself; the
+  // observer relabels rows added later (paging, filtering, reloads).
+  useEffect(() => {
+    const table = tableRef.current;
+    if (!table) return undefined;
+    const label = () => {
+      const heads = [...table.querySelectorAll("thead th")].map((th) => th.textContent.trim());
+      table.querySelectorAll("tbody tr").forEach((tr) => {
+        [...tr.children].forEach((td, i) => {
+          const text = heads[i] ?? "";
+          if (td.getAttribute("data-label") !== text) td.setAttribute("data-label", text);
+        });
+      });
+    };
+    label();
+    const obs = new MutationObserver(label);
+    obs.observe(table, { childList: true, subtree: true });
+    return () => obs.disconnect();
+  }, []);
+
   return (
     <div className={cn("card p-1.5 overflow-hidden", className)}>
-      <div className="admin-table-scroll overflow-x-auto rounded-xl">
-        <table className="w-full text-sm border-separate border-spacing-0 min-w-[640px]">{children}</table>
+      <div className="admin-table-scroll rt-cards overflow-x-auto rounded-xl">
+        <table ref={tableRef} className="w-full text-sm border-separate border-spacing-0 min-w-[640px]">{children}</table>
       </div>
     </div>
   );

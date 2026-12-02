@@ -3,6 +3,7 @@ import { BellRing, MessageCircle, Send, ShieldCheck } from "lucide-react";
 import { adminApi } from "../../lib/adminApi";
 import { useUiStore } from "../../store/useUiStore";
 import Button from "../../components/common/Button";
+import Dropdown from "../../components/common/Dropdown";
 import { PageHeader } from "../../components/admin/ui";
 
 /**
@@ -146,10 +147,13 @@ export default function AdminWhatsapp() {
             </div>
             <div>
               <label className="mb-1.5 block text-xs font-semibold text-ink-secondary">Priority</label>
-              <select value={form.priority} onChange={(e) => set("priority", Number(e.target.value))} className={inputCls}>
-                <option value={2}>Normal queue</option>
-                <option value={1}>Send immediately</option>
-              </select>
+              <Dropdown
+                value={form.priority}
+                onChange={(e) => set("priority", Number(e.target.value))}
+                tone="admin"
+                aria-label="Priority"
+                options={[{ value: 2, label: "Normal queue" }, { value: 1, label: "Send immediately" }]}
+              />
             </div>
           </div>
 

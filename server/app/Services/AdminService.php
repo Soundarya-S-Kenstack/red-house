@@ -65,14 +65,17 @@ class AdminService
 
     // ---- Moderation queue ---------------------------------------------------
 
-    public function listings(?string $kind, ?string $status, int $page, int $limit): array
+    public function listings(?string $kind, ?string $status, int $page, int $limit, ?string $listingType = null): array
     {
         $limit = max(1, min($limit, 100));
         $offset = ($page - 1) * $limit;
-        $rows = $this->admin->listings($kind, $status, $limit, $offset);
+        $rows = $this->admin->listings($kind, $status, $limit, $offset, $listingType);
         return [
             'data' => array_map(fn($r) => [
                 'kind' => $r['kind'],
+                // Property sub-type (buy / rent / wanted / commercial / plot /
+                // pg / jv); null for the other kinds.
+                'listingType' => $r['listing_type'] ?? null,
                 'id' => (int) $r['id'],
                 'uuid' => $r['uuid'],
                 'publicId' => $r['public_id'] ?? null,
@@ -81,6 +84,7 @@ class AdminService
                 'status' => $r['status'],
                 'ownerId' => (int) $r['user_id'],
                 'ownerName' => $r['owner_name'],
+                'ownerPhone' => $r['owner_phone'] ?? null,
                 'moderatedAt' => $r['moderated_at'],
                 'createdAt' => $r['created_at'],
             ], $rows),
@@ -261,42 +265,105 @@ class AdminService
             'email' => $agent['email'],
             'phone' => $agent['phone'],
             'bio' => $agent['bio'] ?? null,
-            'city' => $agent['city'] ?? null,
+            'city' => $agent['city_name'] ?? null,
+            'district' => $agent['district_name'] ?? null,
             'rating' => (float) ($agent['rating'] ?? 0),
             'verified' => (bool) $agent['verified'],
             'suspended' => (bool) $agent['suspended'],
         ];
     }
 
+    /**
+     * Admin-created Channel Partner ID. Keyed on the partner's mobile number:
+     * an existing account with that number (or the given userId / email) is
+     * promoted, otherwise a fresh account is created for it — the partner then
+     * signs in with that number + OTP. A previously closed profile is revived
+     * rather than re-inserted (`uq_agents_user` still holds its slot).
+     */
     public function createAgent(array $data, int $adminId, string $ip): array
     {
-        // Admin-created agents must be attached to an existing user row. Accept
-        // either an existing userId or an email/phone we can resolve.
-        $userId = isset($data['userId']) ? (int) $data['userId'] : 0;
-        if (!$userId && !empty($data['email'])) {
-            $u = (new \App\Repositories\UserRepository())->findBy('email', $data['email']);
-            if ($u) $userId = (int) $u['id'];
+        $phone = preg_replace('/\D/', '', (string) ($data['phone'] ?? ''));
+        if (strlen($phone) === 12 && str_starts_with($phone, '91')) $phone = substr($phone, 2);
+        if ($phone !== '' && !preg_match('/^[6-9]\d{9}$/', $phone)) {
+            throw new ApiException('Enter a valid 10-digit mobile number', 422);
         }
-        if (!$userId) {
-            throw new ApiException('Provide userId or an existing user email to attach the agent to', 422);
+        $name = trim((string) ($data['name'] ?? ''));
+        $email = trim((string) ($data['email'] ?? '')) ?: null;
+
+        $user = null;
+        if (!empty($data['userId'])) $user = $this->users->find((int) $data['userId']);
+        if (!$user && $phone !== '') $user = $this->users->findByPhone($phone);
+        if (!$user && $email) $user = $this->users->findBy('email', $email);
+        if (!$user && $phone === '') {
+            throw new ApiException('Mobile number is required to create a Channel Partner ID', 422);
         }
-        if ($this->agents->findByUserId($userId)) {
-            throw new ApiException('This user already has an agent profile', 409);
+
+        if ($user) {
+            $userId = (int) $user['id'];
+            if ($this->agents->findByUserId($userId)) {
+                throw new ApiException('This mobile number is already a Channel Partner', 409);
+            }
+            $userUpdate = ['role_id' => 2]; // role_id 2 = agent
+            if ($name !== '') $userUpdate['name'] = $name;
+            if ($phone !== '' && empty($user['phone'])) {
+                $owner = $this->users->findByPhone($phone);
+                if ($owner && (int) $owner['id'] !== $userId) {
+                    throw new ApiException('That mobile number is already registered to another account', 409);
+                }
+                $userUpdate['phone'] = $phone;
+            }
+            if ($email && empty($user['email'])) {
+                $owner = $this->users->findBy('email', $email);
+                if ($owner && (int) $owner['id'] !== $userId) {
+                    throw new ApiException('That email is already used by another account', 409);
+                }
+                $userUpdate['email'] = $email;
+            }
+            $this->users->update($userId, $userUpdate);
+        } else {
+            if ($email && $this->users->findBy('email', $email)) {
+                throw new ApiException('That email is already used by another account', 409);
+            }
+            $userId = (int) $this->users->insert([
+                'uuid' => \App\Helpers\Str::uuid4(),
+                'role_id' => 2,
+                'name' => $name !== '' ? $name : (($data['agencyName'] ?? '') !== '' ? $data['agencyName'] : 'Channel Partner'),
+                'phone' => $phone,
+                'email' => $email,
+                'password_hash' => password_hash(\App\Helpers\Str::randomToken(16), PASSWORD_BCRYPT),
+                'status' => 'active',
+                'created_by' => $adminId,
+            ]);
         }
-        $row = [
-            'user_id'        => $userId,
-            'name'           => trim((string) $data['name']),
-            'agency_name'    => $data['agencyName'] ?? null,
-            'specialization' => $data['specialization'] ?? null,
-            'phone'          => $data['phone'] ?? null,
-            'email'          => $data['email'] ?? null,
-            'bio'            => $data['bio'] ?? null,
-            'city'           => $data['city'] ?? null,
+
+        $serviceAreaRepo = new \App\Repositories\AgentServiceAreaRepository();
+        $serviceAreas = $serviceAreaRepo->normalize(
+            is_array($data['serviceAreas'] ?? null) ? $data['serviceAreas'] : []
+        );
+
+        $profile = [
+            'agency_name'    => ($data['agencyName'] ?? '') !== '' ? $data['agencyName'] : null,
+            'specialization' => ($data['specialization'] ?? '') !== '' ? mb_substr((string) $data['specialization'], 0, 80) : 'Residential',
+            'bio'            => ($data['bio'] ?? '') !== '' ? $data['bio'] : null,
+            'district_id'    => $serviceAreas[0]['district_id'] ?? null,
+            'city_id'        => $serviceAreas[0]['city_id'] ?? null,
             'verified'       => !empty($data['verified']) ? 1 : 0,
             'suspended'      => !empty($data['suspended']) ? 1 : 0,
         ];
-        $id = $this->agents->insert($row);
-        $this->audit->record($adminId, 'agent.create', 'agent', $id, null, $row, $ip);
+        $existing = $this->agents->findAnyByUserId($userId);
+        if ($existing) {
+            $this->agents->update((int) $existing['id'], $profile + ['deleted_at' => null]);
+            $id = (int) $existing['id'];
+        } else {
+            $id = (int) $this->agents->insert($profile + [
+                'user_id' => $userId,
+                'rating' => 0,
+                'listings_count' => 0,
+            ]);
+        }
+        if ($serviceAreas) $serviceAreaRepo->replaceForAgent($id, $serviceAreas);
+
+        $this->audit->record($adminId, 'agent.create', 'agent', $id, null, $profile + ['user_id' => $userId, 'phone' => $phone], $ip);
         return $this->getAgent($id);
     }
 
@@ -306,20 +373,42 @@ class AdminService
         if (!$agent) {
             throw new ApiException('Agent not found', 404);
         }
+        // Name / phone / email live on the user account, not the agents row —
+        // writing them to `agents` failed with an unknown-column error.
         $update = [];
-        foreach ([
-            'name' => 'name', 'agencyName' => 'agency_name', 'specialization' => 'specialization',
-            'phone' => 'phone', 'email' => 'email', 'bio' => 'bio', 'city' => 'city',
-        ] as $in => $col) {
+        foreach (['agencyName' => 'agency_name', 'specialization' => 'specialization', 'bio' => 'bio'] as $in => $col) {
             if (array_key_exists($in, $data)) $update[$col] = $data[$in];
         }
         if (array_key_exists('verified', $data))  $update['verified'] = !empty($data['verified']) ? 1 : 0;
         if (array_key_exists('suspended', $data)) $update['suspended'] = !empty($data['suspended']) ? 1 : 0;
-        if ($update === []) {
+
+        $userUpdate = [];
+        $userId = (int) $agent['user_id'];
+        if (!empty($data['name'])) $userUpdate['name'] = trim((string) $data['name']);
+        if (!empty($data['phone'])) {
+            $phone = preg_replace('/\D/', '', (string) $data['phone']);
+            if (!preg_match('/^[6-9]\d{9}$/', $phone)) {
+                throw new ApiException('Enter a valid 10-digit mobile number', 422);
+            }
+            $owner = $this->users->findByPhone($phone);
+            if ($owner && (int) $owner['id'] !== $userId) {
+                throw new ApiException('That mobile number is already registered to another account', 409);
+            }
+            $userUpdate['phone'] = $phone;
+        }
+        if (!empty($data['email'])) {
+            $owner = $this->users->findBy('email', $data['email']);
+            if ($owner && (int) $owner['id'] !== $userId) {
+                throw new ApiException('That email is already used by another account', 409);
+            }
+            $userUpdate['email'] = $data['email'];
+        }
+        if ($update === [] && $userUpdate === []) {
             throw new ApiException('Nothing to update', 422);
         }
-        $this->agents->update($agentId, $update);
-        $this->audit->record($adminId, 'agent.update', 'agent', $agentId, $agent, $update, $ip);
+        if ($update) $this->agents->update($agentId, $update);
+        if ($userUpdate) $this->users->update($userId, $userUpdate);
+        $this->audit->record($adminId, 'agent.update', 'agent', $agentId, $agent, $update + $userUpdate, $ip);
         return $this->getAgent($agentId);
     }
 

@@ -8,6 +8,7 @@ import Button from "../../components/common/Button";
 import Badge from "../../components/common/Badge";
 import Modal from "../../components/common/Modal";
 import Input from "../../components/common/Input";
+import Dropdown from "../../components/common/Dropdown";
 import ConfirmDialog from "../../components/common/ConfirmDialog";
 import BilingualNameDialog from "../../components/admin/BilingualNameDialog";
 import { NameCell, AddBilingualRow } from "../../components/admin/BilingualRow";
@@ -547,15 +548,17 @@ function AmenityModal({ mode, data, onClose, onSaved }) {
         />
         <div>
           <label className="block text-sm font-medium text-ink mb-1">Group</label>
-          <select
+          <Dropdown
             value={form.groupName}
             onChange={(e) => setForm((f) => ({ ...f, groupName: e.target.value }))}
-            className="w-full h-10 rounded-lg border border-line px-3 text-sm"
-          >
-            <option value="society">Society</option>
-            <option value="furniture">Furniture</option>
-            <option value="general">General</option>
-          </select>
+            tone="admin"
+            aria-label="Group"
+            options={[
+              { value: "society", label: "Society" },
+              { value: "furniture", label: "Furniture" },
+              { value: "general", label: "General" },
+            ]}
+          />
         </div>
         <div className="flex justify-end gap-2 pt-2">
           <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>

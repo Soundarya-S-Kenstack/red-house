@@ -43,7 +43,11 @@ class ProjectController
 
     public function show(Request $request): array
     {
-        return $this->service->detail((string) $request->param('slug'));
+        return $this->service->detail(
+            (string) $request->param('slug'),
+            $request->userId ? (int) $request->userId : null,
+            $request->userRole ?: null
+        );
     }
 
     public function store(Request $request): array

@@ -29,6 +29,11 @@ export const useUiStore = create((set) => ({
   closeFilterDrawer: () => set({ filterDrawerOpen: false }),
   openMobileNav: () => set({ mobileNavOpen: true }),
   closeMobileNav: () => set({ mobileNavOpen: false }),
+  // Channel Partner "Posting": the listing-type chooser opens as a modal over
+  // the partner panel (AgentShell mounts it) instead of leaving for /post-property.
+  agentPostOpen: false,
+  openAgentPost: () => set({ agentPostOpen: true }),
+  closeAgentPost: () => set({ agentPostOpen: false }),
   showToast: (message, tone = "info") =>
     set((s) => ({
       // A repeated message (e.g. pressing Continue again on an invalid step)

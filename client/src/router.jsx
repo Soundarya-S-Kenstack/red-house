@@ -21,6 +21,7 @@ const wrap = (C, props) => (
 );
 
 const Home = lazy(() => import("./pages/Home"));
+const Search = lazy(() => import("./pages/Search"));
 const Buy = lazy(() => import("./pages/Buy"));
 const Rent = lazy(() => import("./pages/Rent"));
 const Commercial = lazy(() => import("./pages/Commercial"));
@@ -40,6 +41,10 @@ const About = lazy(() => import("./pages/About"));
 const Legal = lazy(() => import("./pages/Legal"));
 const PostProperty = lazy(() => import("./pages/PostProperty"));
 const PostProject = lazy(() => import("./pages/PostProject"));
+const PostPg = lazy(() => import("./pages/PostPg"));
+const PgHostels = lazy(() => import("./pages/PgHostels"));
+const PostJv = lazy(() => import("./pages/PostJv"));
+const JointVentures = lazy(() => import("./pages/JointVentures"));
 const PostProduct = lazy(() => import("./pages/PostProduct"));
 const PostService = lazy(() => import("./pages/PostService"));
 const NotFound = lazy(() => import("./pages/NotFound"));
@@ -52,6 +57,7 @@ const AgentSettings  = lazy(() => import("./pages/agent/AgentSettings"));
 const AgentEmiCalculator = lazy(() => import("./pages/agent/AgentEmiCalculator"));
 const AgentCompass   = lazy(() => import("./pages/agent/AgentCompass"));
 const AgentOfferings = lazy(() => import("./pages/agent/AgentOfferings"));
+const AgentQr        = lazy(() => import("./pages/agent/AgentQr"));
 
 const AdminLogin = lazy(() => import("./pages/admin/AdminLogin"));
 const AdminDashboard = lazy(() => import("./pages/admin/AdminDashboard"));
@@ -72,8 +78,11 @@ export const router = createBrowserRouter([
     errorElement: <RouteError />,
     children: [
       { index: true, handle: { title: null }, element: wrap(Home) },
+      { path: "search", handle: { title: "Search Properties" }, element: wrap(Search) },
       { path: "buy", handle: { title: "Buy Property" }, element: wrap(Buy) },
       { path: "rent", handle: { title: "Rent a Home" }, element: wrap(Rent) },
+      { path: "pg", handle: { title: "PG & Hostels" }, element: wrap(PgHostels) },
+      { path: "joint-ventures", handle: { title: "Joint Ventures" }, element: wrap(JointVentures) },
       { path: "commercial", handle: { title: "Commercial Property" }, element: wrap(Commercial) },
       { path: "plots", handle: { title: "Plots & Land" }, element: wrap(Plots) },
       { path: "projects", handle: { title: "New Projects" }, element: wrap(NewProjects) },
@@ -93,6 +102,10 @@ export const router = createBrowserRouter([
       { path: "privacy", handle: { title: "Privacy Policy" }, element: wrap(Legal, { kind: "privacy" }) },
       { path: "post-property", handle: { title: "Post Property" }, element: <RequireAgent>{wrap(PostProperty)}</RequireAgent> },
       { path: "post-project", handle: { title: "Post Project" }, element: <RequireAgent>{wrap(PostProject)}</RequireAgent> },
+      // Apartment is now a type inside Post Project; keep old links working.
+      { path: "post-apartment", element: <Navigate to="/post-project?type=apartment" replace /> },
+      { path: "post-pg", handle: { title: "Post PG / Hostel" }, element: <RequireAgent>{wrap(PostPg)}</RequireAgent> },
+      { path: "post-jv", handle: { title: "Post Joint Venture" }, element: <RequireAgent>{wrap(PostJv)}</RequireAgent> },
       { path: "post-product", handle: { title: "Sell a Product" }, element: <RequireAgent>{wrap(PostProduct)}</RequireAgent> },
       { path: "post-service", handle: { title: "List a Service" }, element: <RequireAgent>{wrap(PostService)}</RequireAgent> },
       { path: "dashboard/*", element: <Navigate to="/" replace /> },
@@ -119,10 +132,13 @@ export const router = createBrowserRouter([
     ),
     children: [
       { index: true, handle: { title: "Partner Dashboard" }, element: wrap(AgentDashboard) },
-      { path: "offerings", handle: { title: "Post Listing" }, element: wrap(AgentOfferings) },
+      { path: "offerings", handle: { title: "Partner Home" }, element: wrap(AgentOfferings) },
+      { path: "qr", handle: { title: "My QR Code" }, element: wrap(AgentQr) },
       { path: "listings", handle: { title: "My Listings" }, element: wrap(AgentListings) },
       { path: "listings/properties", handle: { title: "My Properties" }, element: wrap(AgentListings, { lockedKind: "property" }) },
       { path: "listings/projects", handle: { title: "My Projects" }, element: wrap(AgentListings, { lockedKind: "project" }) },
+      { path: "listings/pg", handle: { title: "My PG / Hostels" }, element: wrap(AgentListings, { lockedKind: "pg" }) },
+      { path: "listings/jv", handle: { title: "My Joint Ventures" }, element: wrap(AgentListings, { lockedKind: "jv" }) },
       { path: "listings/products", handle: { title: "My Products" }, element: wrap(AgentListings, { lockedKind: "product" }) },
       { path: "listings/services", handle: { title: "My Services" }, element: wrap(AgentListings, { lockedKind: "service" }) },
       { path: "enquiries", handle: { title: "Enquiries" }, element: wrap(AgentEnquiries) },
@@ -153,6 +169,8 @@ export const router = createBrowserRouter([
       { path: "listings", handle: { title: "Listings" }, element: <RequirePermission anyOf={["listings.view"]}>{wrap(AdminListings)}</RequirePermission> },
       { path: "listings/properties", handle: { title: "Properties" }, element: <RequirePermission anyOf={["listings.view"]}>{wrap(AdminListings, { lockedKind: "property" })}</RequirePermission> },
       { path: "listings/projects", handle: { title: "Projects" }, element: <RequirePermission anyOf={["listings.view"]}>{wrap(AdminListings, { lockedKind: "project" })}</RequirePermission> },
+      { path: "listings/pg", handle: { title: "PG / Hostels" }, element: <RequirePermission anyOf={["listings.view"]}>{wrap(AdminListings, { lockedKind: "pg" })}</RequirePermission> },
+      { path: "listings/jv", handle: { title: "Joint Ventures" }, element: <RequirePermission anyOf={["listings.view"]}>{wrap(AdminListings, { lockedKind: "jv" })}</RequirePermission> },
       { path: "listings/products", handle: { title: "Products" }, element: <RequirePermission anyOf={["listings.view"]}>{wrap(AdminListings, { lockedKind: "product" })}</RequirePermission> },
       { path: "listings/services", handle: { title: "Services" }, element: <RequirePermission anyOf={["listings.view"]}>{wrap(AdminListings, { lockedKind: "service" })}</RequirePermission> },
       { path: "enquiries", handle: { title: "Enquiries" }, element: <RequirePermission anyOf={["listings.view", "analytics.view"]}>{wrap(AdminEnquiries)}</RequirePermission> },

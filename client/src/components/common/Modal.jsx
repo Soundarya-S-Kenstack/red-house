@@ -18,7 +18,9 @@ const fullHeightOnMobile = { sm: false, md: false, lg: true, xl: true };
 const resolveFullHeight = (size, override) =>
   override === undefined ? fullHeightOnMobile[size] : override;
 
-export default function Modal({ open, onClose, title, size = "md", children, footer, fullHeight }) {
+// `bare` drops the header bar and body padding so a dialog can draw its own
+// chrome (e.g. the login modal's split panel with its own close button).
+export default function Modal({ open, onClose, title, size = "md", children, footer, fullHeight, bare = false, labelledBy }) {
   useScrollLock(open);
   // Handles Escape, traps Tab inside the dialog, and restores focus on close.
   const trapRef = useFocusTrap(open, onClose);
@@ -39,7 +41,7 @@ export default function Modal({ open, onClose, title, size = "md", children, foo
             ref={trapRef}
             role="dialog"
             aria-modal="true"
-            aria-labelledby={title ? titleId : undefined}
+            aria-labelledby={title ? titleId : labelledBy}
             tabIndex={-1}
             initial={{ opacity: 0, y: 12, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -51,7 +53,7 @@ export default function Modal({ open, onClose, title, size = "md", children, foo
               sizes[size]
             )}
           >
-            {(title || onClose) && (
+            {!bare && (title || onClose) && (
               <div className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 sm:py-4 border-b border-line shrink-0">
                 <h3 id={titleId} className="text-sm sm:text-base font-semibold text-ink truncate">{title}</h3>
                 <button
@@ -63,7 +65,7 @@ export default function Modal({ open, onClose, title, size = "md", children, foo
                 </button>
               </div>
             )}
-            <div className="p-3 sm:p-5 overflow-y-auto grow">{children}</div>
+            <div className={cn("overflow-y-auto grow", !bare && "p-3 sm:p-5")}>{children}</div>
             {footer && <div className="px-4 sm:px-5 py-3.5 sm:py-4 border-t border-line bg-surface-muted shrink-0">{footer}</div>}
           </motion.div>
         </motion.div>

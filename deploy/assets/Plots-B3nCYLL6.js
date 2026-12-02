@@ -1,1 +1,0 @@
-import{a as e}from"./createLucideIcon-GCs_TYxL.js";import{t}from"./ListPage-D9qBwFYK.js";var n=e();function r(){return(0,n.jsx)(t,{listingType:`plot`,title:`Plots & Land in Tamil Nadu`,subtitle:`DTCP & RERA approved`,filterVariant:`plot`})}export{r as default};

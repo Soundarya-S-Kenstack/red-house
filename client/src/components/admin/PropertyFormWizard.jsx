@@ -11,6 +11,7 @@ import NearbyAreasEditor from "../postproperty/NearbyAreasEditor";
 import { adminApi } from "../../lib/adminApi";
 import { api, ApiError } from "../../lib/api";
 import { useUiStore } from "../../store/useUiStore";
+import { useAuthStore } from "../../store/useAuthStore";
 import { formatINR, isLandType } from "../../lib/format";
 import { cn } from "../../lib/cn";
 import { FURNISHING_OPTIONS, PROPERTY_AGE_LABELS, PROPERTY_AGE_OPTIONS, PROPERTY_POSSESSION_OPTIONS, TENANT_TYPE_OPTIONS, bilingualLabel } from "../../lib/bilingual";
@@ -32,8 +33,9 @@ import { useScrollToTop } from "../../hooks/useScrollToTop";
  *     ::update forces status back to 'pending'). They are applied after save
  *     via the dedicated approve / reject / feature endpoints instead.
  *   - Supports edit mode by seeding from an existing listing.
- *   - Contact details are optional: admins post on behalf of an owner/agent,
- *     and an existing listing already has one.
+ *   - Admins post on behalf of a seller, so the review step asks for the
+ *     seller's name + mobile (required on create). Buyers' Call / WhatsApp
+ *     buttons use that number, not the admin's account phone.
  */
 
 const MAX_PHOTOS = 5;
@@ -58,6 +60,8 @@ const emptyForm = {
   // Buildings only (not land). Possession status is asked on sale listings.
   possessionStatus: "", propertyAge: "",
   amenities: [], images: [], videoUrl: "", title: "",
+  // Seller contact — saved as the listing's contact_name / contact_phone.
+  contactName: "", contactPhone: "",
   // moderation (applied post-save, not part of the listing payload)
   modStatus: "", modFeatured: false,
 };
@@ -108,6 +112,8 @@ function seedFromExisting(row) {
     images: (row.images || []).map((i) => (typeof i === "string" ? i : i.url)).filter(Boolean),
     videoUrl: row.videoUrl || row.video_url || "",
     title: row.title || "",
+    contactName: row.contactName || "",
+    contactPhone: row.contactPhone || "",
     modStatus: row.status || "",
     modFeatured: !!row.featured,
   };
@@ -153,6 +159,46 @@ export default function PropertyFormWizard({ existing = null, intent = "sell", o
       .catch(() => setSubcategories([]));
   }, [resolvedTypeId]);
 
+  // Seller contact: there is no form for it — it is taken from an account.
+  // A new listing takes the signed-in account (partner profile first, then
+  // the user record); an older listing being edited that never stored a
+  // contact takes the account that posted it. A saved contact is kept.
+  const accountUser = useAuthStore((s) => s.user);
+  useEffect(() => {
+    let alive = true;
+    const fill = (name, phone) => {
+      if (!alive) return;
+      const digits = String(phone || "").replace(/\D/g, "").slice(-10);
+      setF((s) => ({
+        ...s,
+        contactName: s.contactName || (name || "").trim(),
+        contactPhone: s.contactPhone || (/^[6-9]\d{9}$/.test(digits) ? digits : ""),
+      }));
+    };
+    if (existing) {
+      if (existing.contactName && existing.contactPhone) return undefined;
+      const agentId = existing.agentId ?? existing.agent_id;
+      const ownerPhone = existing.ownerPhone ?? existing.owner_phone;
+      if (agentId) {
+        api.get(`/agents/${agentId}`)
+          .then((a) => fill(a?.name, ownerPhone || a?.phone))
+          .catch(() => fill("", ownerPhone));
+      } else {
+        fill(existing.ownerName || "", ownerPhone);
+      }
+    } else {
+      api.get("/agents/me")
+        .then((a) => fill(a?.name || accountUser?.name, a?.phone || accountUser?.phone))
+        // Not a partner (e.g. the super admin): re-read the account so a phone
+        // added in Settings since sign-in (or on another device) is used.
+        .catch(() => useAuthStore.getState().refreshUser()
+          .then((u) => fill(u?.name || accountUser?.name, u?.phone || accountUser?.phone)));
+    }
+    return () => { alive = false; };
+    // Runs once per opened form; later account changes must not overwrite edits.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   useEffect(() => {
     api.get("/master/area-units").then((u) => { if (u?.length) setAreaUnits(u); }).catch(() => { });
     api.get("/master/price-units").then((u) => { if (u?.length) setPriceUnits(u); }).catch(() => { });
@@ -188,6 +234,13 @@ export default function PropertyFormWizard({ existing = null, intent = "sell", o
       case 2:
         if (f.images.length > MAX_PHOTOS) errors.push(`Maximum ${MAX_PHOTOS} photos allowed`);
         break;
+      case 3:
+        // The contact comes from the account (no form for it). Required on
+        // create; an older listing being edited may not have one.
+        if (!isEdit && !/^[6-9]\d{9}$/.test(f.contactPhone)) {
+          errors.push("Your account has no mobile number. Add one in Admin → Settings, then publish.");
+        }
+        break;
     }
     return errors;
   };
@@ -207,6 +260,8 @@ export default function PropertyFormWizard({ existing = null, intent = "sell", o
   };
 
   const submit = async () => {
+    const errors = validateStep();
+    if (errors.length) { toast(errors.join(" • "), "danger"); return; }
     setSubmitting(true);
     try {
       const payload = {
@@ -240,6 +295,8 @@ export default function PropertyFormWizard({ existing = null, intent = "sell", o
         amenities: f.amenities,
         images: f.images,
         videoUrl: f.videoUrl || undefined,
+        contactName: f.contactName.trim() || undefined,
+        contactPhone: f.contactPhone || undefined,
       };
 
       const saved = isEdit

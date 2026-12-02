@@ -1,4 +1,7 @@
-import { ChevronDown, Search, X } from "lucide-react";
+import {
+  BadgeCheck, Building2, ChevronDown, Compass, HardHat, Home, Layers, MapPin, Navigation,
+  Search, SlidersHorizontal, Tags, X,
+} from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { useDistricts, usePropertyTypes } from "../../hooks/useMasterData";
@@ -83,39 +86,109 @@ function ListingTypeLinks() {
 }
 
 /**
- * Collapsible section. `count` surfaces how many options are selected inside,
- * so a collapsed section still reports its state instead of looking untouched
- * — the old panel gave no indication at all once a section was closed.
+ * Accordion section. Open state lives in the sidebar (so "Expand all /
+ * Collapse all" can drive every section at once).
+ *
+ * - `count` badges how many options are picked inside;
+ * - `summary` is shown under the title while collapsed, so a closed section
+ *   still says what it holds ("Chennai, Madurai +1") instead of looking empty;
+ * - `locked` + `lockedHint` render a disabled row for cascading steps (City
+ *   before a District is picked) rather than an empty panel.
+ *
+ * The body animates with the grid-rows 0fr→1fr technique and is `inert`
+ * while closed, so its search boxes and checkboxes leave the tab order.
  */
-function Section({ title, defaultOpen = true, count = 0, children }) {
-  const [open, setOpen] = useState(defaultOpen);
+function Section({ id, title, icon: Icon, open, onToggle, count = 0, summary, locked = false, lockedHint, children }) {
+  const panelId = `filter-section-${id}`;
+  const expanded = open && !locked;
   return (
-    <div className="border-t border-line first:border-t-0">
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        aria-expanded={open}
-        className="flex w-full items-center justify-between gap-2 py-3.5 text-left group"
-      >
-        <span className="flex items-center gap-2 min-w-0">
-          <span className="text-[13px] font-semibold text-ink truncate">{title}</span>
-          {count > 0 && (
-            <span className="inline-flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-full bg-brand-light px-1.5 text-[11px] font-bold text-brand-dark">
-              {count}
+    <div className="border-b border-line last:border-b-0">
+      <h3>
+        <button
+          type="button"
+          onClick={locked ? undefined : onToggle}
+          aria-expanded={expanded}
+          aria-controls={panelId}
+          aria-disabled={locked || undefined}
+          className={cn(
+            "group flex w-full items-center gap-3 px-5 py-3.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand",
+            locked ? "cursor-not-allowed" : "hover:bg-surface-muted/70"
+          )}
+        >
+          {Icon && (
+            <span
+              className={cn(
+                "flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors",
+                locked
+                  ? "bg-surface-muted text-ink-muted/60"
+                  : count > 0
+                    ? "bg-brand text-white"
+                    : "bg-brand-light text-brand group-hover:bg-brand/15"
+              )}
+              aria-hidden="true"
+            >
+              <Icon className="h-4 w-4" />
             </span>
           )}
-        </span>
-        <ChevronDown
-          className={cn(
-            "h-4 w-4 shrink-0 text-ink-muted transition-transform group-hover:text-ink",
-            open && "rotate-180"
+          <span className="min-w-0 flex-1">
+            <span className="flex items-center gap-2">
+              <span className={cn("truncate text-[13.5px] font-semibold", locked ? "text-ink-muted" : "text-ink")}>{title}</span>
+              {count > 0 && (
+                <span className="inline-flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-full bg-brand px-1.5 text-[11px] font-bold tabular-nums text-white">
+                  {count}
+                </span>
+              )}
+            </span>
+            {locked ? (
+              <span className="mt-0.5 block truncate text-xs text-ink-muted">{lockedHint}</span>
+            ) : (
+              !expanded && summary && <span className="mt-0.5 block truncate text-xs text-ink-secondary">{summary}</span>
+            )}
+          </span>
+          {!locked && (
+            <span
+              className={cn(
+                "flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-line text-ink-secondary transition-all group-hover:border-brand group-hover:text-brand",
+                expanded && "border-brand/40 bg-brand-light text-brand"
+              )}
+              aria-hidden="true"
+            >
+              <ChevronDown className={cn("h-4 w-4 transition-transform duration-200", expanded && "rotate-180")} />
+            </span>
           )}
-        />
-      </button>
-      {open && <div className="pb-4">{children}</div>}
+        </button>
+      </h3>
+      <div
+        id={panelId}
+        role="region"
+        aria-label={title}
+        inert={!expanded}
+        className={cn(
+          "grid transition-[grid-template-rows] duration-300 ease-out motion-reduce:transition-none",
+          expanded ? "grid-rows-[1fr]" : "grid-rows-[0fr]"
+        )}
+      >
+        <div className="min-h-0 overflow-hidden">
+          <div className="px-5 pb-5 pt-1">{children}</div>
+        </div>
+      </div>
     </div>
   );
 }
+
+/** "Chennai, Madurai +2" — compact summary of a section's picks. */
+function summarize(values, limit = 2) {
+  const list = (values || []).filter(Boolean);
+  if (!list.length) return "";
+  const head = list.slice(0, limit).join(", ");
+  return list.length > limit ? `${head} +${list.length - limit}` : head;
+}
+
+/** Which sections start open. Cascading steps open themselves as they unlock. */
+const DEFAULT_OPEN = {
+  browse: true, district: true, city: false, locality: false,
+  type: true, subcategory: false, possession: true, catalogCategory: true, condition: true,
+};
 
 /**
  * Master rows -> CheckList options. The option *value* stays the English name
@@ -168,13 +241,13 @@ function CheckList({ options, value, onToggle, max = 200, searchable }) {
   return (
     <>
       {showSearch && (
-        <div className="mb-2 flex items-center gap-2 rounded-lg border border-line bg-white px-2.5 py-1.5">
-          <Search className="h-3.5 w-3.5 shrink-0 text-ink-muted" />
+        <div className="mb-2 flex items-center gap-2 rounded-lg border border-line-strong/60 bg-white px-3 py-2 transition focus-within:border-brand focus-within:ring-2 focus-within:ring-brand/15">
+          <Search className="h-4 w-4 shrink-0 text-ink-muted" />
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search…"
-            className="w-full border-0 bg-transparent p-0 text-xs text-ink outline-none focus:ring-0"
+            className="w-full border-0 bg-transparent p-0 text-[13px] text-ink placeholder:text-ink-muted outline-none focus:ring-0"
           />
           {query && (
             <button
@@ -199,7 +272,7 @@ function CheckList({ options, value, onToggle, max = 200, searchable }) {
 function CheckRows({ options, value, onToggle, max }) {
   if (!options.length) return null;
   return (
-    <div className={cn("-mx-1.5 flex flex-col", options.length > 8 && "max-h-60 overflow-y-auto pr-1")}>
+    <div className={cn("-mx-1.5 flex flex-col", options.length > 8 && "max-h-64 overflow-y-auto overscroll-contain pr-1")}>
       {options.slice(0, max).map((o) => {
         const v = typeof o === "string" ? o : o.value;
         const l = typeof o === "string" ? o : o.label;
@@ -219,7 +292,7 @@ function CheckRows({ options, value, onToggle, max }) {
               type="checkbox"
               checked={on}
               onChange={() => onToggle(v)}
-              className="mt-0.5 h-4 w-4 shrink-0 rounded border-line text-brand focus:ring-brand focus:ring-offset-0"
+              className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer rounded border-line-strong text-brand focus:ring-brand focus:ring-offset-0"
             />
             <span className={cn("flex min-w-0 flex-col text-sm", on ? "font-medium text-brand-dark" : "text-ink-secondary")}>
               <span className="truncate">{l}</span>
@@ -274,6 +347,7 @@ export default function FilterSidebar({ variant = "residential", className, hide
   // setMany is still used by the district→city cascade below, which clears
   // stale cities and their localities together.
   const { filters, setFilter, setMany, toggleArrayValue, reset } = useFiltersStore();
+  const location = useLocation();
 
   // Counted from just the filters this panel renders, not the store's
   // activeCount() — that also tallies BHK/budget/possession etc., which were
@@ -407,132 +481,208 @@ export default function FilterSidebar({ variant = "residential", className, hide
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [typeRows, filters.type]);
 
+  // ── Accordion state ──
+  const [openMap, setOpenMap] = useState(DEFAULT_OPEN);
+  const toggleSection = (id) => setOpenMap((m) => ({ ...m, [id]: !m[id] }));
+  const openSection = (id) => setOpenMap((m) => (m[id] ? m : { ...m, [id]: true }));
+
+  // Which sections this page renders, in order — drives Expand/Collapse all.
+  const visibleSections = [
+    "browse", "district", "city", "locality",
+    ...(shows("type") ? ["type"] : []),
+    ...(shows("subcategory") ? ["subcategory"] : []),
+    ...(shows("possession") ? ["possession"] : []),
+    ...(shows("catalogCategory") ? ["catalogCategory"] : []),
+    ...(shows("condition") ? ["condition"] : []),
+  ];
+  const allOpen = visibleSections.every((id) => openMap[id]);
+  const setAll = (open) => setOpenMap((m) => ({ ...m, ...Object.fromEntries(visibleSections.map((id) => [id, open])) }));
+
+  // Picking a parent unlocks and opens the next step of the cascade.
+  const toggleDistrict = (v) => { toggleArrayValue("district", v); openSection("city"); };
+  const toggleCity = (v) => { toggleArrayValue("city", v); openSection("locality"); };
+  const toggleType = (v) => { toggleArrayValue("type", v); if (shows("subcategory")) openSection("subcategory"); };
+
+  // Everything currently applied, as removable chips under the header.
+  const applied = [
+    ...filters.district.map((v) => ({ key: "district", v })),
+    ...filters.city.map((v) => ({ key: "city", v })),
+    ...filters.locality.map((v) => ({ key: "locality", v })),
+    ...filters.type.map((v) => ({ key: "type", v })),
+    ...(filters.subcategory || []).map((v) => ({ key: "subcategory", v })),
+    ...(shows("possession") ? (filters.possession || []).map((v) => ({ key: "possession", v })) : []),
+    ...(filters.category || []).map((v) => ({ key: "category", v })),
+  ];
+
+  // Exact URL first, so /buy?listingType=wanted reads as Wanted, not Sell.
+  const here = `${location.pathname}${location.search}`;
+  const currentBrowse =
+    LISTING_TYPES.find((t) => t.to === here) ||
+    LISTING_TYPES.find((t) => !t.to.includes("?") && t.to === location.pathname);
+
   return (
-    <aside className={cn("card bg-white overflow-hidden", className)}>
-      {/* Header sits on its own tinted band so "Filters" reads as a panel
-          title rather than as another section heading in the stack. The
-          drawer supplies its own title, so it opts out via `hideHeader`. */}
+    <aside className={cn("card overflow-hidden bg-white", className)}>
+      {/* The drawer supplies its own title, so it opts out via `hideHeader`. */}
       {!hideHeader && (
-        <div className="flex items-center justify-between gap-2 border-b border-line bg-surface-muted/60 px-5 py-3.5">
-          <h2 className="text-sm font-bold uppercase tracking-wide text-ink">Filters</h2>
-          {total > 0 && (
+        <div className="border-b border-line bg-gradient-to-b from-surface-muted/80 to-white px-5 py-4">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="flex items-center gap-2 text-[15px] font-bold text-ink">
+              <SlidersHorizontal className="h-4 w-4 text-brand" aria-hidden="true" />
+              Filters
+              {total > 0 && (
+                <span className="rounded-full bg-brand px-2 py-0.5 text-[11px] font-bold tabular-nums text-white">{total}</span>
+              )}
+            </h2>
             <button
-              onClick={reset}
-              className="inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-1 text-xs font-semibold text-danger transition-colors hover:bg-danger/10"
+              type="button"
+              onClick={() => setAll(!allOpen)}
+              className="shrink-0 rounded-md px-2 py-1 text-xs font-semibold text-brand transition-colors hover:bg-brand-light"
             >
-              <X className="h-3.5 w-3.5" /> Clear all ({total})
+              {allOpen ? "Collapse all" : "Expand all"}
             </button>
+          </div>
+
+          {applied.length > 0 && (
+            <div className="mt-3">
+              <div className="mb-1.5 flex items-center justify-between">
+                <span className="text-[11px] font-semibold uppercase tracking-wide text-ink-muted">Applied</span>
+                <button
+                  type="button"
+                  onClick={reset}
+                  className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-semibold text-danger transition-colors hover:bg-danger/10"
+                >
+                  Clear all
+                </button>
+              </div>
+              <ul className="flex flex-wrap gap-1.5">
+                {applied.map(({ key, v }) => (
+                  <li key={`${key}-${v}`}>
+                    <button
+                      type="button"
+                      onClick={() => toggleArrayValue(key, v)}
+                      aria-label={`Remove ${v}`}
+                      className="group inline-flex max-w-[200px] items-center gap-1 rounded-full border border-brand/30 bg-brand-light py-1 pl-2.5 pr-1.5 text-xs font-medium text-brand-dark transition hover:border-brand"
+                    >
+                      <span className="truncate">{v}</span>
+                      <X className="h-3 w-3 shrink-0 opacity-60 group-hover:opacity-100" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
           )}
         </div>
       )}
 
-      <div className={cn(!hideHeader && "px-5")}>
-        <Section title="Browse">
+      <div>
+        <Section
+          id="browse" title="Browse" icon={Compass}
+          open={openMap.browse} onToggle={() => toggleSection("browse")}
+          summary={currentBrowse?.label}
+        >
           <ListingTypeLinks />
 
           {/* Wanted requirements are either "looking to buy" or "looking to
-              rent", mirroring the search bar's own Wanted dropdown. Shown only
-              on the Wanted view, where the distinction exists. */}
+              rent", mirroring the search bar's own Wanted dropdown. */}
           {filters.listingType === "wanted" && (
             <div className="mt-3 border-t border-line pt-3">
-              <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-ink-muted">
-                Requirement
-              </div>
-              <div className="flex rounded-lg bg-surface-muted p-1">
-                {WANTED_FOR_OPTIONS.map((o) => {
-                  const on = (filters.wantedFor || "") === o.value;
-                  return (
-                    <button
-                      key={o.value || "any"}
-                      type="button"
-                      onClick={() => setFilter("wantedFor", o.value || null)}
-                      className={cn(
-                        "flex-1 rounded-md px-2 py-1.5 text-[13px] font-semibold transition",
-                        on ? "bg-white text-brand shadow-sm" : "text-ink-secondary hover:text-ink"
-                      )}
-                    >
-                      {o.label}
-                    </button>
-                  );
-                })}
-              </div>
+              <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-ink-muted">Requirement</div>
+              <SegmentedControl
+                options={WANTED_FOR_OPTIONS}
+                value={filters.wantedFor || ""}
+                onChange={(v) => setFilter("wantedFor", v || null)}
+              />
             </div>
           )}
         </Section>
 
-        {/* District/City/Locality are one drill-down, so they live in a single
-            section instead of three sibling rows that hid their relationship
-            (and left City/Locality looking permanently empty). */}
-        <Section title="Location" count={locationCount}>
-          <div className="space-y-4">
-            <div>
-              <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-ink-muted">District</div>
-              <CheckList options={districtOptions} value={filters.district} onToggle={(v) => toggleArrayValue("district", v)} />
-            </div>
+        <Section
+          id="district" title="District" icon={MapPin}
+          open={openMap.district} onToggle={() => toggleSection("district")}
+          count={filters.district.length} summary={summarize(filters.district)}
+        >
+          <CheckList options={districtOptions} value={filters.district} onToggle={toggleDistrict} />
+        </Section>
 
-            <div>
-              <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-ink-muted">City</div>
-              {cityOptions.length
-                ? <CheckList options={cityOptions} value={filters.city} onToggle={(v) => toggleArrayValue("city", v)} />
-                : <Hint>Select a district to see cities.</Hint>}
-            </div>
+        <Section
+          id="city" title="City" icon={Building2}
+          open={openMap.city} onToggle={() => toggleSection("city")}
+          count={filters.city.length} summary={summarize(filters.city)}
+          locked={!filters.district.length} lockedHint="Select a district first"
+        >
+          {cityOptions.length
+            ? <CheckList options={cityOptions} value={filters.city} onToggle={toggleCity} />
+            : <Hint>Loading cities…</Hint>}
+        </Section>
 
-            <div>
-              <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-ink-muted">Locality</div>
-              {localityOptions.length
-                ? <CheckList options={localityOptions} value={filters.locality} onToggle={(v) => toggleArrayValue("locality", v)} />
-                : <Hint>Select a city to see localities.</Hint>}
-            </div>
-          </div>
+        <Section
+          id="locality" title="Locality" icon={Navigation}
+          open={openMap.locality} onToggle={() => toggleSection("locality")}
+          count={filters.locality.length} summary={summarize(filters.locality)}
+          locked={!filters.city.length} lockedHint="Select a city first"
+        >
+          {localityOptions.length
+            ? <CheckList options={localityOptions} value={filters.locality} onToggle={(v) => toggleArrayValue("locality", v)} />
+            : <Hint>No localities listed for this city yet.</Hint>}
         </Section>
 
         {shows("type") && (
-          <Section title="Property Type" count={filters.type.length}>
+          <Section
+            id="type" title="Property Type" icon={Home}
+            open={openMap.type} onToggle={() => toggleSection("type")}
+            count={filters.type.length}
+            summary={summarize(filters.type) || (!pinnedCategory ? `All ${category}` : "")}
+          >
             {/* Category switch — only where the page covers more than one
                 category. /commercial and /plots are already one category. */}
             {!pinnedCategory && (
-              <div className="mb-3 flex rounded-lg bg-surface-muted p-1">
-                {["residential", "commercial"].map((c) => (
-                  <button
-                    key={c}
-                    type="button"
-                    onClick={() => {
-                      if (c === category) return;
-                      setCategory(c);
-                      // Types/sub-properties belong to the old category, so
-                      // they'd filter everything out if carried across.
-                      setMany({ type: [], subcategory: [] });
-                    }}
-                    className={cn(
-                      "flex-1 rounded-md px-3 py-1.5 text-[13px] font-semibold capitalize transition",
-                      category === c ? "bg-white text-brand shadow-sm" : "text-ink-secondary hover:text-ink"
-                    )}
-                  >
-                    {c}
-                  </button>
-                ))}
+              <div className="mb-3">
+                <SegmentedControl
+                  options={[{ value: "residential", label: "Residential" }, { value: "commercial", label: "Commercial" }]}
+                  value={category}
+                  onChange={(c) => {
+                    if (c === category) return;
+                    setCategory(c);
+                    // Types/sub-properties belong to the old category, so
+                    // they'd filter everything out if carried across.
+                    setMany({ type: [], subcategory: [] });
+                  }}
+                />
               </div>
             )}
-            <CheckList options={typeCheckOptions} value={filters.type} onToggle={(v) => toggleArrayValue("type", v)} />
+            <CheckList options={typeCheckOptions} value={filters.type} onToggle={toggleType} />
           </Section>
         )}
 
         {shows("subcategory") && (
-          <Section title="Sub-Property" defaultOpen={false} count={(filters.subcategory || []).length}>
+          <Section
+            id="subcategory" title="Sub-Property" icon={Layers}
+            open={openMap.subcategory} onToggle={() => toggleSection("subcategory")}
+            count={(filters.subcategory || []).length} summary={summarize(filters.subcategory)}
+            locked={!filters.type.length} lockedHint="Select a property type first"
+          >
             {subcategoryOptions.length
               ? <CheckList options={subcategoryOptions} value={filters.subcategory || []} onToggle={(v) => toggleArrayValue("subcategory", v)} />
-              : <Hint>Select a property type to see sub-properties.</Hint>}
+              : <Hint>No sub-properties for this type.</Hint>}
           </Section>
         )}
 
         {shows("possession") && (
-          <Section title="Possession Status" count={(filters.possession || []).length}>
+          <Section
+            id="possession" title="Possession Status" icon={HardHat}
+            open={openMap.possession} onToggle={() => toggleSection("possession")}
+            count={(filters.possession || []).length} summary={summarize(filters.possession)}
+          >
             <CheckList options={POSSESSION_FILTER_OPTIONS} value={filters.possession || []} onToggle={(v) => toggleArrayValue("possession", v)} />
           </Section>
         )}
 
         {shows("catalogCategory") && (
-          <Section title="Category" count={(filters.category || []).length}>
+          <Section
+            id="catalogCategory" title="Category" icon={Tags}
+            open={openMap.catalogCategory} onToggle={() => toggleSection("catalogCategory")}
+            count={(filters.category || []).length} summary={summarize(filters.category)}
+          >
             {catalogCategories.length
               ? <CheckList options={catalogCategories} value={filters.category || []} onToggle={(v) => toggleArrayValue("category", v)} />
               : <Hint>No categories available yet.</Hint>}
@@ -540,28 +690,45 @@ export default function FilterSidebar({ variant = "residential", className, hide
         )}
 
         {shows("condition") && (
-          <Section title="Condition">
-            <div className="flex rounded-lg bg-surface-muted p-1">
-              {CONDITION_OPTIONS.map((o) => {
-                const on = (filters.condition || "") === o.value;
-                return (
-                  <button
-                    key={o.value || "any"}
-                    type="button"
-                    onClick={() => setFilter("condition", o.value || null)}
-                    className={cn(
-                      "flex-1 rounded-md px-2 py-1.5 text-[13px] font-semibold transition",
-                      on ? "bg-white text-brand shadow-sm" : "text-ink-secondary hover:text-ink"
-                    )}
-                  >
-                    {o.label}
-                  </button>
-                );
-              })}
-            </div>
+          <Section
+            id="condition" title="Condition" icon={BadgeCheck}
+            open={openMap.condition} onToggle={() => toggleSection("condition")}
+            count={filters.condition ? 1 : 0} summary={filters.condition || "All"}
+          >
+            <SegmentedControl
+              options={CONDITION_OPTIONS}
+              value={filters.condition || ""}
+              onChange={(v) => setFilter("condition", v || null)}
+            />
           </Section>
         )}
       </div>
     </aside>
+  );
+}
+
+/** Two- or three-way pill switch used for category / requirement / condition. */
+function SegmentedControl({ options, value, onChange }) {
+  return (
+    <div role="radiogroup" className="flex rounded-lg bg-surface-muted p-1">
+      {options.map((o) => {
+        const on = value === o.value;
+        return (
+          <button
+            key={o.value || "any"}
+            type="button"
+            role="radio"
+            aria-checked={on}
+            onClick={() => onChange(o.value)}
+            className={cn(
+              "flex-1 rounded-md px-2 py-1.5 text-[13px] font-semibold transition",
+              on ? "bg-white text-brand shadow-sm ring-1 ring-line" : "text-ink-secondary hover:text-ink"
+            )}
+          >
+            {o.label}
+          </button>
+        );
+      })}
+    </div>
   );
 }

@@ -1,4 +1,5 @@
 import { X } from "lucide-react";
+import Dropdown from "../common/Dropdown";
 
 /**
  * Nearby areas / landmarks, each with an optional distance and its unit.
@@ -81,16 +82,13 @@ export default function NearbyAreasEditor({
             aria-label="Distance"
             className="w-20 shrink-0 rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none"
           />
-          <select
+          <Dropdown
             value={unit}
             onChange={(e) => onUnitChange?.(e.target.value)}
             aria-label="Distance unit"
-            className="w-24 shrink-0 rounded-lg border border-slate-200 px-2 py-2 text-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none"
-          >
-            {UNITS.map((u) => (
-              <option key={u.value} value={u.value}>{u.label}</option>
-            ))}
-          </select>
+            options={UNITS}
+            className="!w-24 shrink-0"
+          />
           <button
             type="button"
             onClick={add}

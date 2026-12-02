@@ -1,1 +1,0 @@
-import{a as e}from"./createLucideIcon-GCs_TYxL.js";import{t}from"./ListPage-D9qBwFYK.js";var n=e();function r(){return(0,n.jsx)(t,{listingType:`project`,source:`projects`,title:`New Launch Projects in Tamil Nadu`,subtitle:`Upcoming, under construction & ready to move`,filterVariant:`project`})}export{r as default};

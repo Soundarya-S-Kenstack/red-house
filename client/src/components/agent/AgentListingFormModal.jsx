@@ -4,6 +4,7 @@ import IntentChooser from "../postproperty/IntentChooser";
 import SellRentWizard from "../postproperty/SellRentWizard";
 import WantedWizard from "../postproperty/WantedWizard";
 import ProjectWizard from "../postproperty/ProjectWizard";
+import ProjectTypeFlow from "../postproperty/ProjectTypeFlow";
 
 /**
  * Modal wrapper so agents post properties/projects the same way super admin
@@ -27,7 +28,7 @@ export default function AgentListingFormModal({ open, kind, onClose, onDone }) {
   if (kind === "project") {
     return (
       <Modal open={open} onClose={close} title="New Project" size="xl">
-        <ProjectWizard onDone={finish} onBack={close} />
+        <ProjectTypeFlow onDone={finish} onBack={close} renderLayout={(p) => <ProjectWizard {...p} lockedType="Layout" />} />
       </Modal>
     );
   }

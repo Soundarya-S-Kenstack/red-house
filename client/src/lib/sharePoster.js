@@ -18,7 +18,9 @@ const W = 1080;
 const PAD = 64;
 const TEXT_W = W - PAD * 2;
 const COVER_H = 680;
-const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+// Tamil faces listed explicitly: the share text is Tamil, and some canvases
+// don't fall back from system-ui to a font that has the glyphs.
+const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Tamil", "Nirmala UI", "Tamil Sangam MN", sans-serif';
 const C = { ink: "#0F172A", body: "#334155", muted: "#64748B", red: "#DC2626", green: "#15803D", line: "#E2E8F0" };
 /** Description lines kept on the card; the rest is cut with an ellipsis. */
 const MAX_BODY_LINES = 9;
@@ -87,11 +89,11 @@ function layout(ctx, text) {
       bodyLines = 0;
       return;
     }
-    if (/^\*(Best price|Price|Monthly rent|Lease deposit|Budget|Unit price):\*/.test(line)) {
+    if (/^\*(Best price|Price|Monthly rent|Lease deposit|Budget|Unit price|சிறந்த விலை|விலை|மாத வாடகை|வாடகை முதல்|குத்தகை முன்பணம்|பட்ஜெட்|யூனிட் விலை|JV விதிமுறைகள்):\*/.test(line)) {
       push(wrap(ctx, words(line), 44, 600, TEXT_W), 56, C.green);
       return;
     }
-    if (section === "Description") {
+    if (section === "Description" || section === "விளக்கம்") {
       if (bodyLines >= MAX_BODY_LINES) return;
       const wrapped = wrap(ctx, words(line), 30, 400, TEXT_W);
       const room = MAX_BODY_LINES - bodyLines;

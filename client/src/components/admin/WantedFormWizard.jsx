@@ -7,6 +7,7 @@ import MultiLocationPicker from "../postproperty/MultiLocationPicker";
 import AmenitiesPicker from "../postproperty/AmenitiesPicker";
 import FacingMultiPicker from "../postproperty/FacingMultiPicker";
 import { adminApi } from "../../lib/adminApi";
+import { useAccountContact, ACCOUNT_PHONE_MISSING_ADMIN } from "../../hooks/useAccountContact";
 import { api, ApiError } from "../../lib/api";
 import { useUiStore } from "../../store/useUiStore";
 import { cn } from "../../lib/cn";
@@ -21,13 +22,13 @@ import { emptyDraft, locationPayload, locationsOf, withDraft } from "../../lib/w
  * (a requirement describes what someone is looking for, not a property that
  * exists to photograph or pin on a map).
  *
- *   Step 1: Contact, Category & Preferred Location
+ *   Step 1: Category & Preferred Location
  *   Step 2: Budget, Furnishing & Requirement Details
  *
+ * There are no contact fields: a new requirement is reached on the signed-in
+ * account's registered number (useAccountContact); an edited one keeps its own.
+ *
  * Differences from the public wizard, all deliberate:
- *   - Contact fields are entered by hand instead of using AgentDetailsStep,
- *     which prefills from the logged-in user. An admin posts on behalf of the
- *     person who called in, so prefilling the admin's own details is wrong.
  *   - Contact consent is not forced: the admin is recording a request that was
  *     already made to them, rather than collecting consent from a web visitor.
  *   - Supports edit mode by seeding from an existing listing.
@@ -48,7 +49,7 @@ const emptyForm = {
   contactName: "", contactPhone: "", contactEmail: "",
 };
 
-const STEPS = ["Contact & Location", "Budget & Requirement"];
+const STEPS = ["Requirement & Location", "Budget & Requirement"];
 
 function seedFromExisting(row) {
   if (!row) return emptyForm;
@@ -96,6 +97,10 @@ export default function WantedFormWizard({ existing = null, onDone, onCancel }) 
   const [submitting, setSubmitting] = useState(false);
   const toast = useUiStore((s) => s.showToast);
   const set = (k, v) => setF((s) => ({ ...s, [k]: v }));
+  // No contact fields: a new requirement is reached on the account\'s number.
+  useAccountContact(!isEdit, ({ name, phone, email }) => setF((s) => ({
+    ...s, contactName: s.contactName || name, contactPhone: s.contactPhone || phone, contactEmail: s.contactEmail || email,
+  })));
 
   const resolvedTypeId = f.typeId
     || (f.type ? propertyTypes.find((t) => t.name === f.type)?.id || "" : "");
@@ -139,8 +144,7 @@ export default function WantedFormWizard({ existing = null, onDone, onCancel }) 
     const errors = [];
     switch (step) {
       case 0:
-        if (!f.contactName?.trim()) errors.push("Contact name is required");
-        if (!/^[6-9]\d{9}$/.test(f.contactPhone || "")) errors.push("Enter a valid 10-digit Indian mobile number");
+        if (!/^[6-9]\d{9}$/.test(f.contactPhone || "")) errors.push(ACCOUNT_PHONE_MISSING_ADMIN);
         if (!f.type) errors.push("Select a property type");
         if (!withDraft(f.locations, f.locDraft).length) errors.push("Add at least one preferred location");
         break;
@@ -219,13 +223,6 @@ export default function WantedFormWizard({ existing = null, onDone, onCancel }) 
       <div className="space-y-6 sm:space-y-8 px-1">
         {step === 0 && (
           <div className="space-y-8">
-            <FormBlock icon={User} title="Contact Details" desc="The person who made this request. Owners and channel partners will use these details to reach them.">
-              <div className="grid gap-4 sm:grid-cols-2">
-                <Input label="Contact Name *" value={f.contactName} onChange={(e) => set("contactName", e.target.value)} placeholder="e.g. Ramesh Kumar" />
-                <Input label="Mobile Number *" value={f.contactPhone} onChange={(e) => set("contactPhone", e.target.value.replace(/\D/g, "").slice(0, 10))} placeholder="10-digit mobile" inputMode="numeric" />
-                <Input label="Email (optional)" type="email" value={f.contactEmail} onChange={(e) => set("contactEmail", e.target.value)} placeholder="name@example.com" wrapperClassName="sm:col-span-2" />
-              </div>
-            </FormBlock>
 
             <FormBlock icon={Sparkles} title="Requirement Type & Category" desc="Are they buying or renting?">
               <div className="space-y-4">

@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Core\ApiException;
+use App\Core\ListingVisibility;
 use App\Core\Database;
 use App\Helpers\Str;
 use App\Repositories\AgentRepository;
@@ -43,10 +44,11 @@ class PropertyService
         return array_map([$this, 'mapRow'], $rows);
     }
 
-    public function detail(string $slug): array
+    public function detail(string $slug, ?int $viewerId = null, ?string $viewerRole = null): array
     {
         $row = $this->properties->findBySlugWithRelations($slug);
-        if (!$row) {
+        // Unpublished listings: owner and Super Admin only (see ListingVisibility).
+        if (!$row || !ListingVisibility::canView($row, $viewerId, $viewerRole)) {
             throw new ApiException('Property not found', 404);
         }
         $this->properties->update((int) $row['id'], ['views_count' => (int) $row['views_count'] + 1]);
@@ -71,6 +73,42 @@ class PropertyService
             'plot' => 'plot',
             default => 'residential',
         };
+
+        // PG / Hostel: its own listing type. The PG details are the source of
+        // truth for the listing's headline rent / deposit (the cheapest
+        // sharing option), so cards and sorting work like any rent listing.
+        $pg = null;
+        if ($listingType === 'pg') {
+            $category = 'residential';
+            $pg = $this->normalizePg($data['pg'] ?? null);
+            $data['type'] = $data['type'] ?? 'PG';
+            $data['subcategory'] = $data['subcategory'] ?? match ($pg['pgFor']) {
+                ['girls'] => 'PG for Women',
+                ['boys'] => 'PG for Men',
+                default => null,
+            };
+            $rents = array_filter(array_column($pg['sharing'], 'rent'));
+            $deposits = array_filter(array_column($pg['sharing'], 'deposit'));
+            $data['monthlyRent'] = $rents ? min($rents) : null;
+            $data['securityDeposit'] = $deposits ? min($deposits) : null;
+            $data['rentOrLease'] = 'rent';
+            unset($data['price'], $data['priceMin'], $data['priceMax'], $data['bedrooms'], $data['bhk']);
+        }
+
+        // Joint Venture: land offered for joint development. No asking price —
+        // the JV terms (built-up / profit share) are the headline. The land
+        // area is copied to the area columns so cards and filters work.
+        $jv = null;
+        if ($listingType === 'jv') {
+            $jv = $this->normalizeJv($data['jv'] ?? null);
+            $category = self::JV_LAND_CATEGORY[$jv['landType']];
+            $data['area'] = (int) round($jv['landArea']);
+            $data['areaUnit'] = $jv['landAreaUnit'];
+            unset(
+                $data['price'], $data['priceMin'], $data['priceMax'], $data['areaMax'], $data['bedrooms'], $data['bhk'],
+                $data['monthlyRent'], $data['securityDeposit'], $data['rentOrLease'], $data['type'], $data['subcategory']
+            );
+        }
 
         $district = $this->requireDistrict($data['district'] ?? null);
         $city = $this->requireCity((int) $district['id'], $data['city'] ?? null);
@@ -109,7 +147,7 @@ class PropertyService
         // One transaction for the listing, its amenities/images and the public
         // ID it claims: a failure anywhere rolls all of it back, so a broken
         // post neither leaves a half-saved row nor burns an ID.
-        Database::transaction(function () use ($userId, $data, $agent, $slug, $listingType, $category, $propertyType, $subcategoryTypeId, $bhk, $district, $city, $area, $status) {
+        Database::transaction(function () use ($userId, $data, $agent, $slug, $listingType, $category, $propertyType, $subcategoryTypeId, $bhk, $district, $city, $area, $status, $pg, $jv) {
             $insert = [
                 'uuid' => Str::uuid4(),
                 'public_id' => $this->publicIds->next(),
@@ -122,7 +160,7 @@ class PropertyService
                 'property_type_id' => $propertyType['id'] ?? null,
                 'subcategory_id' => $subcategoryTypeId,
                 'price_unit' => $data['priceUnit'] ?? null,
-                'title' => $data['title'] ?? ($data['type'] ?? 'Property') . ' in ' . $city['name'],
+                'title' => $data['title'] ?? ($listingType === 'jv' ? 'Land for Joint Venture' : ($data['type'] ?? 'Property')) . ' in ' . $city['name'],
                 'description' => $data['description'] ?? null,
                 'price_min' => $data['price'] ?? $data['priceMin'] ?? null,
                 'price_max' => $data['priceMax'] ?? $data['price'] ?? null,
@@ -188,6 +226,22 @@ class PropertyService
             if ($preferred !== null) {
                 $insert['preferred_locations'] = $preferred;
             }
+            // PG details (schema_v31) — only written for PG posts.
+            if ($pg !== null) {
+                $insert['pg_details_json'] = json_encode($pg, JSON_UNESCAPED_UNICODE);
+            }
+            // JV details (schema_v32) — only written for JV posts.
+            if ($jv !== null) {
+                $insert['jv_details_json'] = json_encode($jv, JSON_UNESCAPED_UNICODE);
+            }
+            // The contact typed on the form (schema_v33). Buyers reach the
+            // listing on it, so an admin posting for a seller doesn't leave the
+            // admin's own (often empty) account phone as the only number.
+            foreach ($this->contactColumns($data) as $col => $val) {
+                if ($val !== null) {
+                    $insert[$col] = $val;
+                }
+            }
             $propertyId = $this->properties->insert($insert);
 
             if (!empty($data['amenities'])) {
@@ -210,6 +264,28 @@ class PropertyService
         $this->sendShareLink($mapped, $data, 'property');
 
         return $mapped;
+    }
+
+    /**
+     * contact_name / contact_phone from the form's `agent` block (or flat
+     * contactName / contactPhone), limited to the columns this DB has. A blank
+     * or malformed value maps to null, which callers skip.
+     *
+     * @return array<string, ?string>
+     */
+    private function contactColumns(array $data): array
+    {
+        $name = trim((string) ($data['agent']['name'] ?? $data['contactName'] ?? ''));
+        $digits = preg_replace('/\D+/', '', (string) ($data['agent']['phone'] ?? $data['contactPhone'] ?? ''));
+        $digits = strlen($digits) > 10 ? substr($digits, -10) : $digits;
+        $out = [];
+        if ($this->properties->hasColumn('contact_name')) {
+            $out['contact_name'] = $name !== '' ? mb_substr($name, 0, 120) : null;
+        }
+        if ($this->properties->hasColumn('contact_phone')) {
+            $out['contact_phone'] = preg_match('/^[6-9]\d{9}$/', $digits) ? $digits : null;
+        }
+        return $out;
     }
 
     /**
@@ -306,6 +382,32 @@ class PropertyService
             }
         }
 
+        if (array_key_exists('pg', $data) && $existing['listing_type'] === 'pg') {
+            $pg = $this->normalizePg($data['pg']);
+            $updates['pg_details_json'] = json_encode($pg, JSON_UNESCAPED_UNICODE);
+            $rents = array_filter(array_column($pg['sharing'], 'rent'));
+            $deposits = array_filter(array_column($pg['sharing'], 'deposit'));
+            $updates['monthly_rent'] = $rents ? min($rents) : null;
+            $updates['security_deposit'] = $deposits ? min($deposits) : null;
+        }
+
+        if (array_key_exists('jv', $data) && $existing['listing_type'] === 'jv') {
+            $jv = $this->normalizeJv($data['jv']);
+            $updates['jv_details_json'] = json_encode($jv, JSON_UNESCAPED_UNICODE);
+            $updates['category'] = self::JV_LAND_CATEGORY[$jv['landType']];
+            $updates['area_min'] = (int) round($jv['landArea']);
+            $updates['area_max'] = $updates['area_min'];
+            $updates['area_unit'] = $jv['landAreaUnit'];
+        }
+
+        if (array_key_exists('agent', $data) || array_key_exists('contactPhone', $data) || array_key_exists('contactName', $data)) {
+            foreach ($this->contactColumns($data) as $col => $val) {
+                if ($val !== null) {
+                    $updates[$col] = $val;
+                }
+            }
+        }
+
         if (!empty($updates)) {
             // Edits no longer send a listing back for re-approval (#4).
             $this->properties->update($propertyId, $updates);
@@ -321,6 +423,182 @@ class PropertyService
         }
 
         return $this->mapRow($this->properties->findBySlugWithRelations($existing['slug']));
+    }
+
+    /** PG option vocabularies — keys must match client/src/lib/pg.js. */
+    private const PG_FOR = ['girls', 'boys'];
+    private const PG_SUITED_FOR = ['students', 'professionals'];
+    private const PG_MEALS = ['breakfast', 'lunch', 'dinner'];
+    private const PG_COMMON_AREAS = ['living_room', 'study_room', 'library', 'kitchen', 'dining_hall'];
+    private const PG_SHARING = ['private', 'double', 'triple', 'three_plus'];
+
+    /**
+     * Cleans the PG details posted by the PG / Hostel form:
+     *   { pgFor[], suitedFor[], food{available, meals[]}, commonAreas[],
+     *     totalBeds, availableBeds, sharing[{type, rent, deposit, amenities[]}] }
+     * Unknown option values are dropped; unknown/duplicate sharing types and a
+     * PG without any sharing option are rejected.
+     */
+    private function normalizePg(mixed $pg): array
+    {
+        if (!is_array($pg)) {
+            throw new ApiException('PG details are required', 422);
+        }
+        $pick = static fn($list, array $allowed) => array_values(array_intersect($allowed, array_map('strval', (array) $list)));
+        $int = static fn($v) => ($v === null || $v === '') ? null : max(0, (int) $v);
+
+        $pgFor = $pick($pg['pgFor'] ?? [], self::PG_FOR);
+        if (!$pgFor) {
+            throw new ApiException('Choose who the PG is for (Girls / Boys)', 422);
+        }
+        $food = (array) ($pg['food'] ?? []);
+        $foodAvailable = !empty($food['available']);
+        $meals = $foodAvailable ? $pick($food['meals'] ?? [], self::PG_MEALS) : [];
+
+        $totalBeds = $int($pg['totalBeds'] ?? null);
+        $availableBeds = $int($pg['availableBeds'] ?? null);
+        if ($totalBeds !== null && $availableBeds !== null && $availableBeds > $totalBeds) {
+            throw new ApiException("Available beds can't exceed total beds", 422);
+        }
+
+        $sharing = [];
+        $seen = [];
+        foreach ((array) ($pg['sharing'] ?? []) as $s) {
+            if (!is_array($s)) {
+                continue;
+            }
+            $type = (string) ($s['type'] ?? '');
+            if (!in_array($type, self::PG_SHARING, true)) {
+                throw new ApiException("Unknown sharing type '$type'", 422);
+            }
+            if (isset($seen[$type])) {
+                throw new ApiException("Sharing type '$type' is listed twice", 422);
+            }
+            $seen[$type] = true;
+            $rent = $int($s['rent'] ?? null);
+            if (!$rent) {
+                throw new ApiException('Enter the monthly rent for every sharing option', 422);
+            }
+            $sharing[] = [
+                'type' => $type,
+                'rent' => $rent,
+                'deposit' => $int($s['deposit'] ?? null),
+                'amenities' => array_values(array_unique(array_filter(array_map(
+                    fn($c) => preg_match('/^[a-z0-9_\-]{1,60}$/', (string) $c) ? (string) $c : null,
+                    (array) ($s['amenities'] ?? [])
+                )))),
+            ];
+        }
+        if (!$sharing) {
+            throw new ApiException('Add at least one sharing option with its rent', 422);
+        }
+        $order = array_flip(self::PG_SHARING);
+        usort($sharing, fn($a, $b) => $order[$a['type']] <=> $order[$b['type']]);
+
+        return [
+            'pgFor' => $pgFor,
+            'suitedFor' => $pick($pg['suitedFor'] ?? [], self::PG_SUITED_FOR),
+            'food' => ['available' => $foodAvailable, 'meals' => $meals],
+            'commonAreas' => $pick($pg['commonAreas'] ?? [], self::PG_COMMON_AREAS),
+            'totalBeds' => $totalBeds,
+            'availableBeds' => $availableBeds,
+            'sharing' => $sharing,
+        ];
+    }
+
+    /** JV option vocabularies — keys must match client/src/lib/jv.js. */
+    private const JV_PROJECT_TYPES = ['apartment', 'layout', 'commercial', 'villa', 'others'];
+    private const JV_LAND_TYPES = ['agriculture', 'residential', 'commercial', 'industrial', 'others'];
+    private const JV_TERMS = ['builtup_share', 'profit_share', 'negotiable'];
+    private const JV_AREA_UNITS = ['acres', 'cents', 'sqft'];
+    private const JV_ROAD_UNITS = ['ft', 'm'];
+    /** properties.category is a 3-value enum; the land type maps onto it for filters. */
+    private const JV_LAND_CATEGORY = [
+        'agriculture' => 'plot', 'residential' => 'residential', 'commercial' => 'commercial',
+        'industrial' => 'commercial', 'others' => 'plot',
+    ];
+
+    /**
+     * Cleans the JV details posted by the Joint Venture form:
+     *   { landmark, projectTypes[], landType, landArea, landAreaUnit, terms[],
+     *     ownerBuiltupShare, ownerProfitShare, roadWidth, roadWidthUnit,
+     *     contactPhone, whatsappPhone }
+     * Shares are the landowner's percentage (the developer gets the rest) and
+     * are only kept for the term they belong to.
+     */
+    private function normalizeJv(mixed $jv): array
+    {
+        if (!is_array($jv)) {
+            throw new ApiException('Joint venture details are required', 422);
+        }
+        $pick = static fn($list, array $allowed) => array_values(array_intersect($allowed, array_map('strval', (array) $list)));
+        $positive = static fn($v) => is_numeric($v) && (float) $v > 0 ? round((float) $v, 2) : null;
+        $percent = static function ($v, string $label) {
+            if ($v === null || $v === '') {
+                return null;
+            }
+            if (!is_numeric($v) || (float) $v <= 0 || (float) $v >= 100) {
+                throw new ApiException("$label must be between 1 and 99 %", 422);
+            }
+            return round((float) $v, 2);
+        };
+        $phone = static function ($v, string $label) {
+            $d = substr(preg_replace('/\D+/', '', (string) $v), -10);
+            if ($d === '') {
+                return null;
+            }
+            if (!preg_match('/^[6-9]\d{9}$/', $d)) {
+                throw new ApiException("Enter a valid 10-digit $label number", 422);
+            }
+            return $d;
+        };
+
+        $projectTypes = $pick($jv['projectTypes'] ?? [], self::JV_PROJECT_TYPES);
+        if (!$projectTypes) {
+            throw new ApiException('Choose at least one project type for the JV', 422);
+        }
+        $landType = (string) ($jv['landType'] ?? '');
+        if (!in_array($landType, self::JV_LAND_TYPES, true)) {
+            throw new ApiException('Choose the property type (Agriculture / Residential / Commercial / Industrial / Others)', 422);
+        }
+        $landArea = $positive($jv['landArea'] ?? null);
+        if ($landArea === null) {
+            throw new ApiException('Enter the land area', 422);
+        }
+        $landAreaUnit = (string) ($jv['landAreaUnit'] ?? '');
+        if (!in_array($landAreaUnit, self::JV_AREA_UNITS, true)) {
+            throw new ApiException('Land area unit must be one of: ' . implode(', ', self::JV_AREA_UNITS), 422);
+        }
+        $terms = $pick($jv['terms'] ?? [], self::JV_TERMS);
+        if (!$terms) {
+            throw new ApiException('Choose the JV terms (Built-up area share / Profit share / Negotiable)', 422);
+        }
+        $roadWidth = $positive($jv['roadWidth'] ?? null);
+        $roadWidthUnit = (string) ($jv['roadWidthUnit'] ?? 'ft');
+        if (!in_array($roadWidthUnit, self::JV_ROAD_UNITS, true)) {
+            $roadWidthUnit = 'ft';
+        }
+        $contactPhone = $phone($jv['contactPhone'] ?? null, 'contact');
+        if ($contactPhone === null) {
+            throw new ApiException('Contact number is required', 422);
+        }
+
+        return [
+            'landmark' => mb_substr(trim((string) ($jv['landmark'] ?? '')), 0, 150) ?: null,
+            'projectTypes' => $projectTypes,
+            'landType' => $landType,
+            'landArea' => $landArea,
+            'landAreaUnit' => $landAreaUnit,
+            'terms' => $terms,
+            'ownerBuiltupShare' => in_array('builtup_share', $terms, true)
+                ? $percent($jv['ownerBuiltupShare'] ?? null, 'Landowner built-up share') : null,
+            'ownerProfitShare' => in_array('profit_share', $terms, true)
+                ? $percent($jv['ownerProfitShare'] ?? null, 'Landowner profit share') : null,
+            'roadWidth' => $roadWidth,
+            'roadWidthUnit' => $roadWidth !== null ? $roadWidthUnit : null,
+            'contactPhone' => $contactPhone,
+            'whatsappPhone' => $phone($jv['whatsappPhone'] ?? null, 'WhatsApp') ?? $contactPhone,
+        ];
     }
 
     private function resolveAmenityIds(array $codes): array
@@ -507,7 +785,13 @@ class PropertyService
             $bhk = $bhkMin === $bhkMax || $bhkMax === null ? [$bhkMin] : [$bhkMin, $bhkMax];
         }
 
-        return [
+        // JV details; null for every other listing type (and on a DB that
+        // hasn't had schema_v32 yet, where the column is absent).
+        $jv = !empty($row['jv_details_json'])
+            ? (json_decode((string) $row['jv_details_json'], true) ?: null)
+            : null;
+
+        $mapped = [
             'id' => (int) $row['id'],
             'uuid' => $row['uuid'],
             'publicId' => $row['public_id'] ?? null,
@@ -528,6 +812,10 @@ class PropertyService
             'pincode' => $row['pincode'] ?? null,
             'videoUrl' => $row['video_url'] ?? null,
             'ownerPhone' => $row['owner_phone'] ?? null,
+            // Contact typed on the post form (schema_v33) — Call / WhatsApp
+            // prefer it over ownerPhone (lib/format.js contactNumbers).
+            'contactName' => ($row['contact_name'] ?? null) ?: null,
+            'contactPhone' => ($row['contact_phone'] ?? null) ?: null,
             'priceMin' => $row['price_min'] !== null ? (int) $row['price_min'] : null,
             'priceMax' => $row['price_max'] !== null ? (int) $row['price_max'] : null,
             'pricePerSqft' => $row['price_per_sqft'] !== null ? (int) $row['price_per_sqft'] : null,
@@ -579,6 +867,11 @@ class PropertyService
             'preferredLocations' => !empty($row['preferred_locations'])
                 ? (json_decode((string) $row['preferred_locations'], true) ?: [])
                 : [],
+            // PG / Hostel details; null for every other listing type (and on
+            // a DB that hasn't had schema_v31 yet, where the column is absent).
+            'pg' => !empty($row['pg_details_json'])
+                ? (json_decode((string) $row['pg_details_json'], true) ?: null)
+                : null,
             'nearbyAreas' => !empty($row['nearby_areas'])
                 ? array_values(array_filter(array_map('trim', explode(',', (string) $row['nearby_areas']))))
                 : [],
@@ -590,6 +883,21 @@ class PropertyService
             'status' => $row['status'],
             'createdAt' => $row['created_at'],
             'featured' => (bool) $row['featured'],
+            'jv' => $jv,
         ];
+
+        if ($jv !== null) {
+            // area_min is an INT column; the JSON keeps the exact figure
+            // ("2.5 acres").
+            if (!empty($jv['landArea'])) {
+                $mapped['areaMin'] = $mapped['areaMax'] = (float) $jv['landArea'];
+                $mapped['areaUnit'] = $jv['landAreaUnit'] ?? $mapped['areaUnit'];
+            }
+            // The numbers the landowner gave on the form: Call / WhatsApp on
+            // the site and the WhatsApp post use these over the account phone.
+            $mapped['contactPhone'] = $jv['contactPhone'] ?? $mapped['contactPhone'];
+            $mapped['whatsappPhone'] = $jv['whatsappPhone'] ?? null;
+        }
+        return $mapped;
     }
 }

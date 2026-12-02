@@ -139,10 +139,11 @@ class AdminRepository extends BaseRepository
     // ---- Unified moderation queue ------------------------------------------
 
     /**
-     * Cross-table listing list for the admin. Filter by ?kind and ?status.
+     * Cross-table listing list for the admin. Filter by ?kind, ?status and
+     * ?listingType (a property sub-type such as 'pg' or 'jv').
      * Returns a normalized row shape regardless of listing kind.
      */
-    public function listings(?string $kind, ?string $status, int $limit, int $offset): array
+    public function listings(?string $kind, ?string $status, int $limit, int $offset, ?string $listingType = null): array
     {
         $selects = [];
         $params = [];
@@ -151,9 +152,21 @@ class AdminRepository extends BaseRepository
             : self::LISTING_TABLES;
 
         foreach ($kinds as $k => [$table, $titleCol]) {
+            // CAST keeps the UNION column one collation: a bare string
+            // literal vs the enum column trips live MySQL's collation check.
+            $typeCol = $k === 'property' ? 'CAST(t.listing_type AS CHAR(20))' : 'CAST(NULL AS CHAR(20))';
+            // Projects and services carry their own contact number; everything
+            // else is reached on the poster's account phone.
+            // Properties gained one in schema_v33 (seller number typed on the
+            // form) — only referenced once the column exists.
+            $hasContact = in_array($k, ['project', 'service'], true)
+                || ($k === 'property' && (new PropertyRepository())->hasColumn('contact_phone'));
+            $phoneCol = $hasContact
+                ? "CAST(COALESCE(NULLIF(t.contact_phone, ''), u.phone) AS CHAR(20))"
+                : 'CAST(u.phone AS CHAR(20))';
             $selects[] = "
-                SELECT '{$k}' AS kind, t.id, t.uuid, t.public_id, t.slug, t.{$titleCol} AS title,
-                       t.status, t.user_id, COALESCE(ag.agency_name, u.name) AS owner_name,
+                SELECT '{$k}' AS kind, {$typeCol} AS listing_type, t.id, t.uuid, t.public_id, t.slug, t.{$titleCol} AS title,
+                       t.status, t.user_id, COALESCE(ag.agency_name, u.name) AS owner_name, {$phoneCol} AS owner_phone,
                        t.moderated_at, t.created_at
                 FROM {$table} t
                 LEFT JOIN users u ON u.id = t.user_id
@@ -166,6 +179,12 @@ class AdminRepository extends BaseRepository
         if ($status) {
             $outerWhere = 'q.status = :status';
             $params['status'] = $status;
+        }
+        // Only property sub-types are filterable; anything else is ignored
+        // rather than interpolated.
+        $propertyTypes = ['buy', 'rent', 'wanted', 'commercial', 'plot', 'pg', 'jv'];
+        if ($listingType && in_array($listingType, $propertyTypes, true)) {
+            $outerWhere .= " AND q.listing_type = '{$listingType}'";
         }
 
         $sql = "SELECT q.* FROM ({$union}) q

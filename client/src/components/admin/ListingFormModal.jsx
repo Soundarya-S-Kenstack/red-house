@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
 import Modal from "../common/Modal";
 import Button from "../common/Button";
+import Dropdown from "../common/Dropdown";
 import PropertyFormWizard from "./PropertyFormWizard";
 import WantedFormWizard from "./WantedFormWizard";
 import ProjectFormWizard from "./ProjectFormWizard";
+import ProjectTypeFlow from "../postproperty/ProjectTypeFlow";
 import ProductServiceForm from "./ProductServiceForm";
 import IntentChooser from "../postproperty/IntentChooser";
 import { adminApi } from "../../lib/adminApi";
@@ -98,6 +100,20 @@ export default function ListingFormModal({
   // Projects use the same wizard as the public /post-project page so the
   // required field set (#14) stays identical across admin, channel partner
   // and public flows.
+  // A new project starts with the Layout / Apartment choice; editing keeps
+  // the admin editor.
+  if (kind === "project" && !existing) {
+    const done = () => { onSaved?.(); onClose?.(); };
+    return (
+      <Modal open={open} onClose={onClose} title={title} size="xl">
+        <ProjectTypeFlow
+          onDone={done}
+          onBack={onClose}
+          renderLayout={() => <ProjectFormWizard lockedType="Layout" onCancel={onClose} onDone={done} />}
+        />
+      </Modal>
+    );
+  }
   if (kind === "project") {
     return (
       <Modal open={open} onClose={onClose} title={title} size="xl">
@@ -229,30 +245,39 @@ function Field({ field, value, options, onChange }) {
         {field.label}{field.required && <span className="text-danger ml-0.5">*</span>}
       </label>
       {field.type === "select" && (
-        <select
+        <Dropdown
           value={value ?? ""}
           onChange={(e) => onChange(e.target.value)}
-          className={common}
+          tone="admin"
           required={field.required}
-        >
-          <option value="">{field.placeholder || "Select…"}</option>
-          {options.map((o) => (
-            <option key={o.value ?? o.id} value={o.value ?? o.id ?? o.name}>{o.label ?? o.name}</option>
-          ))}
-        </select>
+          aria-label={field.label}
+          options={[
+            { value: "", label: field.placeholder || "Select…" },
+            ...options.map((o) => ({ value: o.value ?? o.id ?? o.name, label: o.label ?? o.name })),
+          ]}
+        />
       )}
       {field.type === "multiselect" && (
-        <select
-          multiple
-          value={Array.isArray(value) ? value.map(String) : []}
-          onChange={(e) => onChange(Array.from(e.target.selectedOptions).map((o) => o.value))}
-          className={`${common} h-28`}
-          required={field.required}
-        >
-          {options.map((o) => (
-            <option key={o.value ?? o.id} value={o.value ?? o.id ?? o.name}>{o.label ?? o.name}</option>
-          ))}
-        </select>
+        // Tick-able chips instead of a native multi-select, which needed
+        // Ctrl/Cmd-click and gave no clue that several could be picked.
+        <div role="group" aria-label={field.label} className="flex flex-wrap gap-1.5 rounded-lg border border-line-strong/70 bg-white p-2">
+          {options.map((o) => {
+            const v = String(o.value ?? o.id ?? o.name);
+            const list = Array.isArray(value) ? value.map(String) : [];
+            const on = list.includes(v);
+            return (
+              <button
+                key={v}
+                type="button"
+                aria-pressed={on}
+                onClick={() => onChange(on ? list.filter((x) => x !== v) : [...list, v])}
+                className={`rounded-full border px-3 py-1 text-xs font-medium transition ${on ? "border-admin bg-admin/10 text-admin" : "border-line text-ink-secondary hover:border-admin/50"}`}
+              >
+                {o.label ?? o.name}
+              </button>
+            );
+          })}
+        </div>
       )}
       {field.type === "textarea" && (
         <textarea

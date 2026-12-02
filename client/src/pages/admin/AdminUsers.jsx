@@ -87,7 +87,7 @@ export default function AdminUsers() {
                 <Td className="font-medium">{u.name}</Td>
                 <Td className="text-ink-secondary">
                   <div>{u.email || "—"}</div>
-                  <div className="text-xs">{u.phone || ""}</div>
+                  {u.phone ? <a href={`tel:${u.phone}`} className="text-xs font-semibold text-admin hover:underline">{u.phone}</a> : null}
                 </Td>
                 <Td className="capitalize text-ink-secondary">{u.role?.replace("_", " ")}</Td>
                 <Td><StatusBadge value={u.status} /></Td>

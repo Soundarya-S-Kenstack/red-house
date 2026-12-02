@@ -21,6 +21,9 @@ const ENDPOINTS = {
 export default function QuickEditModal({ item, onClose, onSaved }) {
   const isService = item.listingKind === "service";
   const isProduct = item.listingKind === "product";
+  // PG rent comes from its sharing options and a JV has no price at all, so
+  // neither gets a single price box here.
+  const hasPrice = !isService && !["pg", "jv"].includes(item.listingType);
   const [title, setTitle] = useState(isService ? item.businessName : item.title);
   const [description, setDescription] = useState(item.description || "");
   const [price, setPrice] = useState(isProduct ? item.price : item.priceMin || item.monthlyRent || "");
@@ -34,7 +37,8 @@ export default function QuickEditModal({ item, onClose, onSaved }) {
       if (isService) payload.businessName = title;
       else payload.title = title;
 
-      if (isProduct) payload.price = Number(price);
+      if (!hasPrice && !isService) { /* price not editable here */ }
+      else if (isProduct) payload.price = Number(price);
       else if (item.listingKind === "property" && item.listingType === "rent") payload.monthlyRent = Number(price);
       else if (item.listingKind !== "service") payload.price = Number(price);
 
@@ -52,7 +56,7 @@ export default function QuickEditModal({ item, onClose, onSaved }) {
     <Modal open onClose={onClose} title="Edit listing" size="sm">
       <div className="space-y-3">
         <Input label={isService ? "Business name" : "Title"} value={title} onChange={(e) => setTitle(e.target.value)} />
-        {!isService && (
+        {hasPrice && (
           <Input label="Price (₹)" type="number" value={price} onChange={(e) => setPrice(e.target.value)} />
         )}
         <div>

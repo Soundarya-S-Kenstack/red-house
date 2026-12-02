@@ -1,114 +1,61 @@
 import { useEffect, useState } from "react";
-import { NavLink, Outlet, Link, useNavigate, useLocation } from "react-router-dom";
+import { NavLink, Outlet, Link, useLocation, useNavigate } from "react-router-dom";
 import { api } from "../../lib/api";
 import {
-  MessageSquare, BarChart3, Settings,
-  Shield, LogOut, Menu, ChevronDown, ArrowLeft, UserCircle,
-  Building2, LayoutGrid, Boxes, Wrench, Calculator, Compass,
-  Home as HomeIcon
+  Shield, LogOut, LayoutGrid, ChevronDown, ArrowLeft, UserCircle, Home as HomeIcon,
 } from "lucide-react";
+import { partnerMenu } from "../../lib/partnerMenu";
 import { useAuthStore } from "../../store/useAuthStore";
 import { useAuth } from "../../hooks/useAuth";
 import { useClickOutside } from "../../hooks/useClickOutside";
 import { cn } from "../../lib/cn";
 import Avatar from "../common/Avatar";
 import MobileNav from "../layout/MobileNav";
+import AgentListingFormModal from "./AgentListingFormModal";
+import { useUiStore } from "../../store/useUiStore";
 
-const NAV = [
-  { to: "/agent",                       end: true, label: "Dashboard",  icon: HomeIcon },
-  { to: "/agent/listings/properties",   label: "Properties",  icon: Building2 },
-  { to: "/agent/listings/projects",     label: "Projects",    icon: LayoutGrid },
-  { to: "/agent/listings/products",     label: "Products",    icon: Boxes },
-  { to: "/agent/listings/services",     label: "Services",    icon: Wrench },
-  { to: "/agent/enquiries",             label: "Enquiries",   icon: MessageSquare, badgeKey: "enquiries" },
-  { to: "/agent/report",                label: "Report",      icon: BarChart3 },
-  { to: "/agent/emi-calculator",        label: "EMI Calculator", icon: Calculator },
-  { to: "/agent/compass",               label: "Compass",     icon: Compass },
-  { to: "/agent/settings",              label: "Settings",    icon: Settings },
-];
+const navItemClass = "group flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition-all duration-150";
 
-function NavItem({ item, onNavigate, badge }) {
-  const { pathname } = useLocation();
+function NavItem({ item }) {
   const Icon = item.icon;
-  const hasChildren = Array.isArray(item.children) && item.children.length > 0;
-  const isChildActive = hasChildren && item.children.some((c) => pathname.startsWith(c.to));
-  const [open, setOpen] = useState(isChildActive);
-
-  useEffect(() => { if (isChildActive) setOpen(true); }, [isChildActive]);
-
-  if (!hasChildren) {
+  const openAgentPost = useUiStore((s) => s.openAgentPost);
+  const label = (
+    <>
+      <Icon className="w-[18px] h-[18px] shrink-0" />
+      <span className="flex-1 leading-tight">
+        {item.label}
+        {item.ta && <span lang="ta" className="block text-[11px] font-medium opacity-75">{item.ta}</span>}
+      </span>
+    </>
+  );
+  // "Posting" opens the listing-type chooser modal rather than a page.
+  if (item.key === "post") {
     return (
-      <NavLink
-        to={item.to}
-        end={item.end}
-        onClick={onNavigate}
-        className={({ isActive }) => cn(
-          "group flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition-all duration-150",
-          isActive
-            ? "bg-blue-50 text-blue-600 shadow-sm"
-            : "text-ink-secondary hover:bg-slate-50 hover:text-ink"
-        )}
-      >
-        <Icon className="w-[18px] h-[18px] shrink-0" />
-        <span className="flex-1">{item.label}</span>
-        {badge != null && badge > 0 && (
-          <span className="min-w-[22px] h-5 px-1.5 rounded-full text-[11px] font-bold flex items-center justify-center bg-blue-100 text-blue-600">
-            {badge}
-          </span>
-        )}
-      </NavLink>
+      <button type="button" onClick={openAgentPost} className={cn(navItemClass, "w-full text-left text-ink-secondary hover:bg-slate-50 hover:text-ink")}>
+        {label}
+      </button>
     );
   }
-
-  const parentActive = pathname === item.to || isChildActive;
   return (
-    <div>
-      <button
-        type="button"
-        onClick={() => setOpen((o) => !o)}
-        className={cn(
-          "w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition-all duration-150",
-          parentActive
-            ? "bg-blue-50 text-blue-600"
-            : "text-ink-secondary hover:bg-slate-50 hover:text-ink"
-        )}
-        aria-expanded={open}
-      >
-        <Icon className="w-[18px] h-[18px] shrink-0" />
-        <span className="flex-1 text-left">{item.label}</span>
-        <ChevronDown className={cn("w-4 h-4 transition-transform", open && "rotate-180")} />
-      </button>
-      {open && (
-        <div className="mt-1 ml-3 pl-3 border-l border-line flex flex-col gap-0.5">
-          {item.children.map((child) => {
-            const CIcon = child.icon;
-            return (
-              <NavLink
-                key={child.to}
-                to={child.to}
-                onClick={onNavigate}
-                className={({ isActive }) => cn(
-                  "flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13px] font-semibold transition-colors",
-                  isActive
-                    ? "bg-blue-600 text-white hover:text-white"
-                    : "text-ink-secondary hover:text-ink hover:bg-blue-50"
-                )}
-              >
-                {CIcon && <CIcon className="w-4 h-4 shrink-0" />}
-                <span className="flex-1">{child.label}</span>
-              </NavLink>
-            );
-          })}
-        </div>
+    <NavLink
+      to={item.to}
+      end={item.end}
+      className={({ isActive }) => cn(
+        navItemClass,
+        isActive
+          ? "bg-blue-50 text-blue-600 shadow-sm"
+          : "text-ink-secondary hover:bg-slate-50 hover:text-ink"
       )}
-    </div>
+    >
+      {label}
+    </NavLink>
   );
 }
 
 function BrandBlock() {
   return (
     <div className="flex items-center gap-2.5">
-      <div className="w-11 h-11 rounded-xl bg-white/15 backdrop-blur border border-white/25 flex items-center justify-center shrink-0">
+      <div className="hidden sm:flex w-11 h-11 rounded-xl bg-white/15 backdrop-blur border border-white/25 items-center justify-center shrink-0">
         <HomeIcon className="w-5 h-5 text-white" />
       </div>
       <div className="leading-tight">
@@ -170,17 +117,23 @@ export default function AgentShell() {
   const doLogout = () => { logout(); navigate("/", { replace: true }); };
 
   const [agentProfile, setAgentProfile] = useState(null);
-  const [badges, setBadges] = useState({ enquiries: 0 });
   useEffect(() => {
     api.get("/agents/me")
       .then((data) => setAgentProfile(data))
       .catch(() => {});
-
-    // Count only new (unread) enquiries — matches the "action needed" cue.
-    api.get("/enquiries/mine", { status: "new" })
-      .then((res) => setBadges({ enquiries: res?.data?.length || 0 }))
-      .catch(() => {});
   }, []);
+
+  const postOpen = useUiStore((s) => s.agentPostOpen);
+  const closePost = useUiStore((s) => s.closeAgentPost);
+  const toast = useUiStore((s) => s.showToast);
+  const { pathname } = useLocation();
+  const onTiles = pathname.startsWith("/agent/offerings");
+  // Project / JV / PG / Product / Service cards navigate to their own post
+  // pages — fold the modal away whenever the route changes.
+  useEffect(() => { closePost(); }, [pathname, closePost]);
+
+  // Same eight options as the partner home tiles, and nothing else.
+  const nav = partnerMenu(agentProfile?.id);
 
   return (
     <div className="agent-scope min-h-screen bg-slate-50">
@@ -188,13 +141,17 @@ export default function AgentShell() {
       <header className="sticky top-0 z-40 bg-blue-600 shadow-sm">
         <div className="flex items-center justify-between gap-3 h-16 px-4 sm:px-6 lg:px-8">
           <div className="flex items-center gap-3">
-            <button
-              onClick={() => navigate("/agent/offerings")}
-              className="lg:hidden h-9 w-9 flex items-center justify-center rounded-lg text-white hover:bg-white/10"
-              aria-label="What are you offering?"
-            >
-              <Menu className="w-5 h-5" />
-            </button>
+            {/* Mobile only: a labelled way back to the partner tiles. Hidden on
+                the tiles page itself, where it would lead nowhere. */}
+            {!onTiles && (
+              <button
+                onClick={() => navigate("/agent/offerings")}
+                className="lg:hidden flex h-9 items-center gap-1.5 rounded-lg bg-white/15 px-2.5 text-xs font-bold text-white ring-1 ring-white/25 transition hover:bg-white/25 active:scale-95"
+                aria-label="Open partner menu"
+              >
+                <LayoutGrid className="h-4 w-4" /> Menu
+              </button>
+            )}
             <BrandBlock />
           </div>
 
@@ -209,8 +166,8 @@ export default function AgentShell() {
         <aside className="hidden lg:flex flex-col bg-white border-r border-line min-h-[calc(100vh-64px)] sticky top-16 max-h-[calc(100vh-64px)]">
           <div className="px-4 py-5 flex-1 overflow-y-auto no-scrollbar space-y-6">
             <nav className="flex flex-col gap-1">
-              {NAV.map((it) => (
-                <NavItem key={it.to} item={it} badge={badges[it.badgeKey]} />
+              {nav.map((it) => (
+                <NavItem key={it.key} item={it} />
               ))}
             </nav>
 
@@ -239,6 +196,17 @@ export default function AgentShell() {
           <MobileNav />
         </main>
       </div>
+
+      <AgentListingFormModal
+        open={postOpen}
+        kind="property"
+        onClose={closePost}
+        onDone={() => {
+          closePost();
+          toast("Property published!", "success");
+          navigate("/agent/listings");
+        }}
+      />
 
     </div>
   );

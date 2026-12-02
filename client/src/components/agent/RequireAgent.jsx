@@ -3,7 +3,8 @@ import { BadgeCheck, LogIn, Sparkles } from "lucide-react";
 import Container from "../common/Container";
 import { useAuth } from "../../hooks/useAuth";
 import { useUiStore } from "../../store/useUiStore";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import { useAuthStore } from "../../store/useAuthStore";
 
 /**
  * Route guard for Channel Partner (Agent) areas & listing creation pages.
@@ -17,6 +18,16 @@ export default function RequireAgent({ children }) {
   const location = useLocation();
 
   const returnTo = `${location.pathname}${location.search}`;
+  const needsCheck = isAuthed && isAgent && !hasAgentProfile && !isSuperAdmin;
+  // Before sending an agent to registration, confirm with the server: the
+  // stored hasAgentProfile can be stale (or missing on an older sign-in).
+  const [checked, setChecked] = useState(false);
+  useEffect(() => {
+    if (!needsCheck || checked) return;
+    let live = true;
+    useAuthStore.getState().refreshUser().finally(() => { if (live) setChecked(true); });
+    return () => { live = false; };
+  }, [needsCheck, checked]);
 
   useEffect(() => {
     if (!isAuthed) openLogin("agent", returnTo);
@@ -47,7 +58,14 @@ export default function RequireAgent({ children }) {
   // Role says agent, but the profile is gone (closed account, or a role granted
   // without onboarding). Send them through registration instead of into a
   // dashboard where every action fails — the backend revives the old row.
-  if (isAgent && !hasAgentProfile && !isSuperAdmin) {
+  if (needsCheck && !checked) {
+    return (
+      <Container className="py-20">
+        <div className="mx-auto h-8 w-8 animate-spin rounded-full border-2 border-blue-600 border-t-transparent" aria-label="Loading" />
+      </Container>
+    );
+  }
+  if (needsCheck) {
     return <Navigate to="/become-agent" replace state={{ from: returnTo }} />;
   }
 

@@ -23,9 +23,11 @@ import { cn } from "../../lib/cn";
 // #0D9488 …) only reached ~3.5:1, which is too low for 12–16px labels.
 const tabs = [
   { value: "buy",     label: "Sell",     color: "#4F46E5", tint: "#EEF2FF" }, // indigo
-  { value: "rent",    label: "Rent",     color: "#2563EB", tint: "#EFF6FF" }, // blue
+  { value: "rent",    label: "Rent / Lease", color: "#2563EB", tint: "#EFF6FF" }, // blue
   { value: "wanted",  label: "Wanted",   color: "#0059A8", tint: "#EAF6FF" }, // brand dark
   { value: "project", label: "Projects", color: "#0369A1", tint: "#E0F2FE" }, // sky
+  { value: "jv",      label: "JV",       color: "#6D28D9", tint: "#F5F3FF" }, // violet
+  { value: "pg",      label: "PG / Hostel", color: "#BE185D", tint: "#FDF2F8" }, // pink
   { value: "product", label: "Products", color: "#0E7490", tint: "#ECFEFF" }, // cyan
   { value: "service", label: "Services", color: "#0F766E", tint: "#F0FDFA" }, // teal
 ];
@@ -34,7 +36,7 @@ export default function SearchTabs({ value, onChange }) {
   const last = tabs.length - 1;
 
   return (
-    <div className="grid grid-cols-3 grid-rows-2 md:flex md:h-[68px] md:items-center md:overflow-x-auto md:no-scrollbar">
+    <div className="grid grid-cols-4 grid-rows-2 md:flex md:h-[68px] md:items-center md:overflow-x-auto md:no-scrollbar">
       {tabs.map((t, i) => {
         const active = value === t.value;
 
@@ -44,14 +46,14 @@ export default function SearchTabs({ value, onChange }) {
         // round their own outer edges to match the card's 24px radius, or a
         // selected first/last tab paints a square block over them.
         //
-        // Mobile is a 3-col × 2-row grid: the top corners belong to tabs 0
-        // and 2, and nothing rounds at the bottom (the fields sit below).
+        // Mobile is a 4-col × 2-row grid: the top corners belong to tabs 0
+        // and 3, and nothing rounds at the bottom (the fields sit below).
         // Desktop is a single row, so only the true first and last tabs do.
         const corners = [
           i === 0 ? "rounded-tl-[23px]" : "",
           // Top-right on mobile only; on desktop that corner moves to the
           // final tab, so tab 2 must give it back.
-          i === 2 ? "rounded-tr-[23px] md:rounded-tr-none" : "",
+          i === 3 ? "rounded-tr-[23px] md:rounded-tr-none" : "",
           i === last ? "md:rounded-tr-[23px]" : "",
         ].filter(Boolean).join(" ");
 
@@ -67,8 +69,8 @@ export default function SearchTabs({ value, onChange }) {
               "--tab-color": t.color,
             }}
             className={cn(
-              "relative flex h-[52px] items-center justify-center whitespace-nowrap px-3 text-xs font-semibold transition-colors sm:text-sm",
-              "md:h-full md:min-w-[116px] md:px-5 md:text-base",
+              "relative flex h-[52px] items-center justify-center whitespace-nowrap px-1.5 text-[11px] font-semibold transition-colors min-[400px]:text-xs sm:text-sm",
+              "md:h-full md:min-w-0 md:flex-1 md:px-3 md:text-[15px]",
               corners,
               active
                 ? "font-bold"
@@ -82,7 +84,7 @@ export default function SearchTabs({ value, onChange }) {
             {t.post && <Badge tone="success" className="!px-2 !py-1 text-[11px]">FREE</Badge>}
             {active && (
               <span
-                className="absolute bottom-0 left-6 right-6 h-0.5 rounded-full"
+                className="absolute bottom-0 left-3 right-3 md:left-5 md:right-5 h-0.5 rounded-full"
                 style={{ backgroundColor: t.color }}
               />
             )}

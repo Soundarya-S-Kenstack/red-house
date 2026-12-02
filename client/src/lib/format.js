@@ -1,4 +1,5 @@
 import { PROPERTY_AGE_LABELS } from "./bilingual";
+import { jvHeadline } from "./jv";
 
 export function formatINR(n) {
   if (n == null || Number.isNaN(n)) return "—";
@@ -37,6 +38,15 @@ export function formatListingPrice(p) {
   if (p?.listingType === "wanted") {
     return { label: "Budget", amount: formatRange(p.budgetMin ?? null, p.budgetMax ?? null), suffix: "" };
   }
+  // A Joint Venture has no asking price — its JV terms are the headline.
+  if (p?.listingType === "jv") {
+    return { label: "JV terms", ...jvHeadline(p.jv) };
+  }
+  if (p?.listingType === "pg") {
+    const rents = (p.pg?.sharing || []).map((s) => s.rent).filter((n) => n > 0);
+    const from = rents.length ? Math.min(...rents) : p.monthlyRent;
+    return { label: rents.length > 1 ? "Rent from" : "Monthly rent", amount: formatRange(from, null), suffix: "/mo" };
+  }
   if (p?.listingType === "rent") {
     if (p.rentOrLease === "lease") {
       return { label: "Lease deposit", amount: formatRange(p.leaseDeposit, null), suffix: "" };
@@ -65,7 +75,7 @@ export function formatUnitPrice(p) {
 }
 
 // How many of each price unit make up one cent (1 cent = 435.6 sq.ft).
-const UNITS_PER_CENT = { per_sqft: 435.6, per_sqm: 40.4686, per_acre: 0.01, per_ground: 435.6 / 2400 };
+export const UNITS_PER_CENT = { per_sqft: 435.6, per_sqm: 40.4686, per_acre: 0.01, per_ground: 435.6 / 2400 };
 
 /**
  * The unit price restated per cent ("₹ 6.5 L / cent") — layouts are bought by
@@ -138,6 +148,10 @@ export function listingPurpose(p) {
       };
     case "project":
       return { kind: "project", label: "Project" };
+    case "pg":
+      return { kind: "rent", label: "PG / Hostel" };
+    case "jv":
+      return { kind: "jv", label: "Joint Venture" };
     default:
       // buy, commercial and plot listings are all for sale.
       return { kind: "sell", label: "Sell" };
@@ -189,3 +203,26 @@ export function listingContactLinks(p, agentPhone) {
     whatsapp: wa ? `https://wa.me/91${wa}?text=${text}` : null,
   };
 }
+
+/** Property sub-type (`listingType`) as panels show it. */
+export const LISTING_TYPE_LABELS = {
+  buy: "Sell", rent: "Rent / Lease", wanted: "Wanted", commercial: "Commercial",
+  plot: "Plot", pg: "PG / Hostel", jv: "Joint Venture", project: "Project",
+};
+
+/** "Property · Joint Venture", "Project", "Product" — for panel tables. */
+export function listingKindLabel(kind, listingType) {
+  const k = { property: "Property", project: "Project", product: "Product", service: "Service" }[kind] || kind;
+  const t = kind === "property" && listingType ? LISTING_TYPE_LABELS[listingType] || listingType : null;
+  return t ? `${k} · ${t}` : k;
+}
+
+/** Every "post a listing" flow, for the agent and admin panels. */
+export const POST_LINKS = [
+  { to: "/post-property", label: "Property (Sell / Rent / Wanted)" },
+  { to: "/post-project", label: "Project (Layout / Apartment)" },
+  { to: "/post-pg", label: "PG / Hostel" },
+  { to: "/post-jv", label: "Joint Venture (JV)" },
+  { to: "/post-product", label: "Product" },
+  { to: "/post-service", label: "Service" },
+];

@@ -72,7 +72,7 @@ export default function Compare() {
               {items.map((p) => (
                 <td key={p.id} className="p-3 border-l border-line align-top">
                   <div className="flex flex-wrap gap-1">
-                    {(p.amenities || []).slice(0, 8).map((id) => {
+                    {(p.amenities || []).map((id) => {
                       // Amenity codes resolve against the master table, so
                       // the label and its Tamil both come from the database.
                       const a = pairFromMaster(amenityRows, id, ["code", "label"]);

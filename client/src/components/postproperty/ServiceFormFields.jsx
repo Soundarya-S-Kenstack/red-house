@@ -39,30 +39,15 @@ export default function ServiceFormFields({ f, setF, showErr }) {
         />
       </Section>
 
-      <Section icon={UserRound} title="Contact Information" tint="blue">
-        <Row>
-          <Input
-            label="Mobile"
-            inputMode="numeric"
-            value={f.contactPhone}
-            onChange={(e) => set("contactPhone", e.target.value.replace(/\D/g, "").slice(0, 10))}
-            placeholder="Enter mobile"
-            error={showErr && f.contactPhone && !/^[6-9]\d{9}$/.test(f.contactPhone) ? "Invalid number" : undefined}
-          />
-          <Input
-            label="Experience (Years)"
-            type="number"
-            value={f.yearsExperience}
-            onChange={(e) => set("yearsExperience", e.target.value)}
-            placeholder="e.g., 5"
-          />
-        </Row>
+      {/* No contact fields: buyers reach the registered number of the account
+          that posts the service. */}
+      <Section icon={UserRound} title="Experience" tint="blue">
         <Input
-          label="Email (optional)"
-          type="email"
-          value={f.contactEmail}
-          onChange={(e) => set("contactEmail", e.target.value)}
-          placeholder="you@example.com"
+          label="Experience (Years)"
+          type="number"
+          value={f.yearsExperience}
+          onChange={(e) => set("yearsExperience", e.target.value)}
+          placeholder="e.g., 5"
         />
       </Section>
 

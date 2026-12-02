@@ -1,73 +1,117 @@
-import { Building2, KeyRound, SearchCheck, ArrowRight, Sparkles } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import {
+  Building2, KeyRound, SearchCheck, ArrowRight, LayoutGrid,
+  Handshake, BedDouble, Boxes, Wrench,
+} from "lucide-react";
 import { cn } from "../../lib/cn";
 
+/**
+ * Everything a partner can post, in one grid. Sell / Rent / Wanted run their
+ * wizard inline on this page (`id` → onSelect); the rest have their own post
+ * pages (`to`).
+ */
 const options = [
   {
     id: "sell",
     icon: Building2,
-    badge: "Popular",
-    badgeColor: "bg-blue-100 text-blue-700",
     accent: "from-blue-600 to-indigo-600",
     title: "Sell",
-    desc: "List your residential or commercial property for sale to thousands of verified buyers.",
+    ta: "விற்பனை",
+    desc: "List your residential or commercial property for sale to verified buyers.",
   },
   {
     id: "rent",
     icon: KeyRound,
-    badge: "High Demand",
-    badgeColor: "bg-emerald-100 text-emerald-700",
     accent: "from-emerald-600 to-teal-600",
     title: "Rent / Lease",
-    desc: "Find reliable tenants. Set monthly rent, security deposit, and tenant preferences.",
+    ta: "வாடகை / குத்தகை",
+    desc: "Find reliable tenants. Set rent, deposit and tenant preferences.",
   },
   {
     id: "wanted",
     icon: SearchCheck,
-    badge: "Instant Live",
-    badgeColor: "bg-amber-100 text-amber-700",
     accent: "from-amber-600 to-orange-600",
     title: "Wanted",
-    desc: "Tell owners & agents what you're looking for to receive direct matching offers.",
+    ta: "தேவை",
+    desc: "Tell owners & partners what you're looking for and get matching offers.",
+  },
+  {
+    to: "/post-project",
+    icon: LayoutGrid,
+    accent: "from-sky-600 to-blue-700",
+    title: "Project",
+    ta: "திட்டம்",
+    desc: "Layouts, plotted developments and apartment projects.",
+  },
+  {
+    to: "/post-jv",
+    icon: Handshake,
+    accent: "from-violet-600 to-purple-700",
+    title: "JV",
+    ta: "கூட்டு முயற்சி",
+    desc: "Offer land for a joint venture with builders and developers.",
+  },
+  {
+    to: "/post-pg",
+    icon: BedDouble,
+    accent: "from-rose-500 to-pink-600",
+    title: "PG / Hostel",
+    ta: "பிஜி / விடுதி",
+    desc: "Rooms and beds for students and working professionals.",
+  },
+  {
+    to: "/post-product",
+    icon: Boxes,
+    accent: "from-cyan-600 to-teal-700",
+    title: "Product",
+    ta: "பொருள்",
+    desc: "Sell building materials, furniture and home products.",
+  },
+  {
+    to: "/post-service",
+    icon: Wrench,
+    accent: "from-slate-600 to-slate-800",
+    title: "Service",
+    ta: "சேவை",
+    desc: "List your home service — plumbing, interiors, legal and more.",
   },
 ];
 
 export default function IntentChooser({ onSelect }) {
+  const navigate = useNavigate();
+
   return (
-    <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+    <div className="grid grid-cols-3 gap-2.5 sm:gap-5">
       {options.map((o) => {
         const Icon = o.icon;
         return (
           <button
-            key={o.id}
+            key={o.id || o.to}
             type="button"
-            onClick={() => onSelect(o.id)}
-            className="group relative flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-6 sm:p-7 text-left shadow-sm transition-all duration-300 hover:-translate-y-1 hover:border-blue-500/50 hover:shadow-xl hover:shadow-blue-500/10 focus:outline-none focus:ring-2 focus:ring-blue-500"
+            onClick={() => (o.to ? navigate(o.to) : onSelect(o.id))}
+            className="group relative flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-3 sm:p-6 text-left shadow-sm transition-all duration-300 hover:-translate-y-1 hover:border-blue-500/50 hover:shadow-xl hover:shadow-blue-500/10 focus:outline-none focus:ring-2 focus:ring-blue-500"
           >
-            <div className="space-y-4">
-              <div className="flex items-center justify-between">
-                <div className={cn(
-                  "flex h-12 w-12 items-center justify-center rounded-xl bg-gradient-to-br text-white shadow-md transition-transform duration-300 group-hover:scale-110",
-                  o.accent
-                )}>
-                  <Icon className="h-6 w-6" />
-                </div>
-                <span className={cn("inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider", o.badgeColor)}>
-                  <Sparkles className="h-3 w-3" /> {o.badge}
-                </span>
+            <div className="space-y-3 sm:space-y-4">
+              <div className={cn(
+                "flex h-10 w-10 sm:h-12 sm:w-12 items-center justify-center rounded-xl bg-gradient-to-br text-white shadow-md transition-transform duration-300 group-hover:scale-110",
+                o.accent
+              )}>
+                <Icon className="h-5 w-5 sm:h-6 sm:w-6" />
               </div>
 
               <div>
-                <h3 className="text-xl font-bold text-slate-900 group-hover:text-blue-600 transition-colors">
+                <h3 className="text-sm sm:text-xl font-bold text-slate-900 group-hover:text-blue-600 transition-colors leading-tight">
                   {o.title}
                 </h3>
-                <p className="mt-2 text-sm leading-relaxed text-slate-600">
+                <div lang="ta" className="mt-0.5 text-[11px] sm:text-sm font-medium text-slate-500 leading-snug">{o.ta}</div>
+                <p className="hidden sm:block mt-2 text-sm leading-relaxed text-slate-600">
                   {o.desc}
                 </p>
               </div>
             </div>
 
-            <div className="mt-6 flex items-center gap-2 text-sm font-bold text-blue-600 transition-all group-hover:translate-x-1">
-              <span>Start Listing</span>
+            <div className="mt-3 sm:mt-6 hidden sm:flex items-center gap-1.5 text-xs sm:text-sm font-bold text-blue-600 transition-all group-hover:translate-x-1">
+              <span>Post now</span>
               <ArrowRight className="h-4 w-4" />
             </div>
           </button>

@@ -6,6 +6,8 @@ import { useUiStore } from "../../store/useUiStore";
 import Badge from "../../components/common/Badge";
 import Button from "../../components/common/Button";
 import Modal from "../../components/common/Modal";
+import Dropdown from "../../components/common/Dropdown";
+import DatePicker from "../../components/common/DatePicker";
 import { PageHeader, TableCard, Thead, Th, Tbody, Tr, Td, DataState } from "../../components/admin/ui";
 
 const EMPTY = {
@@ -98,7 +100,7 @@ export default function AdminAdvertisements() {
     <>
       <PageHeader
         title="Advertisements"
-        subtitle="Hero popup + below-search-bar ad placements"
+        subtitle="Hero popup + below-search-bar ads — add as many below-search ads as you like; they rotate as a slider"
         actions={<Button size="sm" onClick={openNew}><Plus className="w-4 h-4 mr-1" /> New Ad</Button>}
       />
 
@@ -176,10 +178,13 @@ export default function AdminAdvertisements() {
         >
           <form onSubmit={(e) => { e.preventDefault(); submit(); }} className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <Field label="Placement *">
-              <select value={editor.data.placement} onChange={(e) => setField("placement", e.target.value)} className={inputCls}>
-                <option value="hero_popup">Hero Popup</option>
-                <option value="below_search">Below Search Bar</option>
-              </select>
+              <Dropdown
+                value={editor.data.placement}
+                onChange={(e) => setField("placement", e.target.value)}
+                tone="admin"
+                aria-label="Placement"
+                options={[{ value: "hero_popup", label: "Hero Popup" }, { value: "below_search", label: "Below Search Bar" }]}
+              />
             </Field>
             <Field label="Active">
               <label className="flex items-center gap-2 h-10">
@@ -201,10 +206,10 @@ export default function AdminAdvertisements() {
               <textarea value={editor.data.content || ""} onChange={(e) => setField("content", e.target.value)} rows={3} className={inputCls} />
             </Field>
             <Field label="Start date">
-              <input type="date" value={editor.data.start_date || ""} onChange={(e) => setField("start_date", e.target.value)} className={inputCls} />
+              <DatePicker tone="admin" aria-label="Start date" value={editor.data.start_date || ""} max={editor.data.end_date || undefined} onChange={(e) => setField("start_date", e.target.value)} />
             </Field>
             <Field label="End date">
-              <input type="date" value={editor.data.end_date || ""} onChange={(e) => setField("end_date", e.target.value)} className={inputCls} />
+              <DatePicker tone="admin" aria-label="End date" value={editor.data.end_date || ""} min={editor.data.start_date || undefined} onChange={(e) => setField("end_date", e.target.value)} />
             </Field>
           </form>
         </Modal>

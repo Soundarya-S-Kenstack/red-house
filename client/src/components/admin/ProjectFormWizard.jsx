@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ArrowLeft, ArrowRight, Loader2, Sparkles, MapPin, Camera, CheckCircle2, Building2, FileText, IndianRupee, Phone, LayoutGrid } from "lucide-react";
+import { ArrowLeft, ArrowRight, Loader2, Sparkles, MapPin, Camera, CheckCircle2, Building2, FileText, IndianRupee, LayoutGrid } from "lucide-react";
 import Input from "../common/Input";
 import Select from "../common/Select";
 import LocationSelects from "../postproperty/LocationSelects";
@@ -10,6 +10,7 @@ import UnitPriceInput from "../postproperty/UnitPriceInput";
 import NearbyAreasEditor from "../postproperty/NearbyAreasEditor";
 import MapPinPicker from "../common/MapPinPicker";
 import { adminApi } from "../../lib/adminApi";
+import { useAccountContact } from "../../hooks/useAccountContact";
 import { ApiError } from "../../lib/api";
 import { useUiStore } from "../../store/useUiStore";
 import { useProjectTypes } from "../../hooks/useMasterData";
@@ -95,14 +96,22 @@ function seedFromExisting(row) {
   };
 }
 
-export default function ProjectFormWizard({ existing = null, onDone, onCancel }) {
+export default function ProjectFormWizard({ existing = null, onDone, onCancel, lockedType }) {
   const isEdit = !!existing;
   const [step, setStep] = useState(0);
   const projectTypes = useProjectTypes();
-  const [f, setF] = useState(() => seedFromExisting(existing));
+  // New projects opened from ProjectTypeFlow arrive with the type already
+  // picked ("Layout"); edits keep the stored type and its picker.
+  const [f, setF] = useState(() => {
+    const seeded = seedFromExisting(existing);
+    return lockedType && !existing ? { ...seeded, type: lockedType } : seeded;
+  });
   const [submitting, setSubmitting] = useState(false);
   const toast = useUiStore((s) => s.showToast);
   const set = (k, v) => setF((s) => ({ ...s, [k]: v }));
+  // No contact fields: a new project is reached on the account\'s number.
+  useAccountContact(!isEdit, ({ phone }) =>
+    setF((s) => ({ ...s, contactPhone: s.contactPhone || phone, whatsappPhone: s.whatsappPhone || phone })));
 
   // Scrolls the real scroll owner after layout — `window.scrollTo` alone is a
   // no-op here, see the hook.
@@ -209,8 +218,12 @@ export default function ProjectFormWizard({ existing = null, onDone, onCancel })
             <FormBlock icon={Building2} title="Project Basics" desc="Project name, type, developer and possession.">
               <div className="grid gap-4 sm:grid-cols-2">
                 <Input label="Project Title *" value={f.title} onChange={(e) => set("title", e.target.value)} placeholder="e.g. Marina Cove Residences" />
-                <Select label="Project Type *" value={f.type} onChange={(e) => set("type", e.target.value)}
+                {lockedType && !isEdit ? (
+                  <Input label="Project Type" value={lockedType} disabled readOnly />
+                ) : (
+                  <Select label="Project Type *" value={f.type} onChange={(e) => set("type", e.target.value)}
                   options={projectTypes.map((t) => ({ value: t.name, label: bilingualLabel(t) }))} />
+                )}
                 <Input label="Developer Name" value={f.builder} onChange={(e) => set("builder", e.target.value)}
                   placeholder="e.g. Red House Developers" />
                 <Select label="Possession Status" value={f.possessionStatus} onChange={(e) => set("possessionStatus", e.target.value)}
@@ -249,16 +262,6 @@ export default function ProjectFormWizard({ existing = null, onDone, onCancel })
               </div>
             </FormBlock>
 
-            <FormBlock icon={Phone} title="Contact Details" desc="How buyers reach the builder about this project.">
-              <div className="grid gap-4 sm:grid-cols-2">
-                <Input label="Contact Number" value={f.contactPhone}
-                  onChange={(e) => set("contactPhone", e.target.value.replace(/\D/g, "").slice(0, 10))}
-                  placeholder="10-digit mobile" inputMode="numeric" />
-                <Input label="WhatsApp Number" value={f.whatsappPhone}
-                  onChange={(e) => set("whatsappPhone", e.target.value.replace(/\D/g, "").slice(0, 10))}
-                  placeholder="10-digit mobile" inputMode="numeric" />
-              </div>
-            </FormBlock>
 
             <FormBlock icon={IndianRupee} title="Unit Price" desc="Price per area unit, e.g. ₹ 1,50,000 per Cent.">
               <UnitPriceInput

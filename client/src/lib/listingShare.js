@@ -1,11 +1,10 @@
 import { useEffect, useState } from "react";
-import {
-  formatArea, formatCentPrice, formatDimensions, formatINR, formatListingPrice, formatPossession,
-  formatPropertyAge, formatUnitPrice, listingPurpose,
-} from "./format";
+import { UNITS_PER_CENT, formatPossession } from "./format";
+import { FURNISHING_TA, POSSESSION_TA } from "./bilingual";
 import { buildSharePoster } from "./sharePoster";
 import { api, ApiError } from "./api";
 import { formatLocation, locationsOf } from "./wantedLocations";
+import { jvLabel, jvTa, shareRatio } from "./jv";
 
 /** Photos attached per share — enough to show the listing without flooding the chat. */
 const MAX_SHARE_IMAGES = 5;
@@ -14,73 +13,177 @@ const NO_FILES = [];
 
 
 /**
- * The full listing as a WhatsApp message: headline, price, location, the
- * Overview facts, amenities and description. No page URL is included. The
- * post is shared as its own details and photos, so it reads the same however
- * the recipient opens it.
+ * Public page for a listing — mirrors the SPA's detail routes and the
+ * server's WhatsAppService::listingUrl, so shared links never 404.
+ */
+export function listingPageUrl(kind, slug) {
+  if (!slug || typeof window === "undefined") return "";
+  const path = kind === "product" ? "/product/" : kind === "service" ? "/service/" : "/property/";
+  return `${window.location.origin}${path}${slug}`;
+}
+
+/** "₹ 45 லட்சம்", "₹ 1.2 கோடி" — formatINR() in Tamil (mirrors WhatsAppService::inr). */
+export function formatINRTa(n) {
+  if (n == null || Number.isNaN(Number(n))) return null;
+  const v = Number(n);
+  const fmt = (x, dp) => String(Number(x.toFixed(dp)));
+  if (v >= 1_00_00_000) return `₹ ${fmt(v / 1_00_00_000, 2)} கோடி`;
+  if (v >= 1_00_000) return `₹ ${fmt(v / 1_00_000, 2)} லட்சம்`;
+  if (v >= 1000) return `₹ ${fmt(v / 1000, 1)} ஆயிரம்`;
+  return `₹ ${v}`;
+}
+
+const rangeTa = (min, max) => {
+  if (min == null && max == null) return null;
+  if (min == null || max == null || Number(min) === Number(max)) return formatINRTa(min ?? max);
+  return `${formatINRTa(min)} – ${formatINRTa(max)}`;
+};
+
+const CATEGORY_TA = { residential: "குடியிருப்பு", commercial: "வணிகம்", plot: "மனை" };
+const PRICE_UNIT_TA = { per_sqft: "சதுர அடி", per_sqm: "சதுர மீட்டர்", per_cent: "சென்ட்", per_acre: "ஏக்கர்", per_ground: "கிரவுண்ட்" };
+const PROPERTY_AGE_TA = { "0-1": "0 - 1 ஆண்டு", "1-3": "1 - 3 ஆண்டுகள்", "3-5": "3 - 5 ஆண்டுகள்", "5-10": "5 - 10 ஆண்டுகள்", "10+": "10 ஆண்டுகளுக்கு மேல்" };
+const num = (n) => Number(n).toLocaleString("en-IN", { maximumFractionDigits: 2 });
+const unitPriceTa = (p) => (p.unitPrice ? `${formatINRTa(p.unitPrice)} / ${PRICE_UNIT_TA[p.priceUnit] || "யூனிட்"}` : null);
+
+function jvTermsTa(jv) {
+  return (jv?.terms || [])
+    .map((t) => {
+      const ratio = t === "builtup_share" ? shareRatio(jv.ownerBuiltupShare)
+        : t === "profit_share" ? shareRatio(jv.ownerProfitShare) : null;
+      const label = jvTa("terms", t) || jvLabel("terms", t);
+      return ratio ? `${label} ${ratio}` : label;
+    })
+    .filter(Boolean)
+    .join(" · ");
+}
+
+/** The headline price line in Tamil, or null (mirrors WhatsAppService::postPrice). */
+function priceLineTa(p) {
+  switch (p.listingType) {
+    case "jv": {
+      const terms = jvTermsTa(p.jv);
+      return terms ? `*JV விதிமுறைகள்:* ${terms}` : null;
+    }
+    case "wanted": {
+      const v = rangeTa(p.budgetMin, p.budgetMax);
+      return v ? `*பட்ஜெட்:* ${v}` : null;
+    }
+    case "pg": {
+      const rents = (p.pg?.sharing || []).map((s) => s.rent).filter((n) => n > 0);
+      const from = rents.length ? Math.min(...rents) : p.monthlyRent;
+      return from ? `*${rents.length > 1 ? "வாடகை முதல்" : "மாத வாடகை"}:* ${formatINRTa(from)}` : null;
+    }
+    case "rent":
+      if (p.rentOrLease === "lease") return p.leaseDeposit ? `*குத்தகை முன்பணம்:* ${formatINRTa(p.leaseDeposit)}` : null;
+      return p.monthlyRent ? `*மாத வாடகை:* ${formatINRTa(p.monthlyRent)}` : null;
+    default: {
+      if (p.listingType === "project" && p.priceMin == null && p.priceMax == null && p.unitPrice) {
+        return `*யூனிட் விலை:* ${unitPriceTa(p)}`;
+      }
+      const v = rangeTa(p.priceMin, p.priceMax);
+      return v ? `*சிறந்த விலை:* ${v}` : null;
+    }
+  }
+}
+
+function purposeTa(p) {
+  switch (p.listingType) {
+    case "rent": return p.rentOrLease === "lease" ? "குத்தகை" : "வாடகை";
+    case "wanted": return p.wantedFor === "rent_lease" ? "தேவை (வாடகைக்கு)" : p.wantedFor === "buy" ? "தேவை (வாங்க)" : "தேவை";
+    case "project": return "திட்டம்";
+    case "pg": return "PG / விடுதி";
+    case "jv": return "கூட்டு முயற்சி (JV)";
+    default: return "விற்பனை";
+  }
+}
+
+/**
+ * The full listing as a WhatsApp message, in Tamil: headline, price,
+ * location, the Overview facts, amenities, description and the page link —
+ * the same wording as the server's WhatsApp post
+ * (WhatsAppService::listingPostText). Master values use their Tamil names
+ * where the listing carries them (typeTa, cityTa, …) or the caller passes
+ * them (facingTa, areaUnitTa, Tamil amenityNames); title, description and
+ * address are the poster's own text and go out as typed.
  *
  * `*text*` is WhatsApp bold. No emoji: WhatsApp Desktop/Web turns emoji
  * passed through a wa.me link into "?" boxes.
  */
-export function listingShareText(p, { amenityNames = [], contactPhone } = {}) {
+export function listingShareText(p, { amenityNames = [], contactPhone, url, facingTa, areaUnitTa } = {}) {
   if (!p) return "";
   const isProject = p.listingType === "project";
-  const price = formatListingPrice(p);
-  const purpose = listingPurpose(p);
 
   const lines = [`*${p.title}*`];
-  const tags = [purpose.detail ? `${purpose.label} (${purpose.detail})` : purpose.label, p.type, p.subcategory]
-    .filter(Boolean);
+  const category = p.subcategory
+    ? (p.subcategoryTa || p.subcategory)
+    : (p.categoryTa || CATEGORY_TA[p.category] || null);
+  const tags = [...new Set([purposeTa(p), p.typeTa || p.type, category].filter(Boolean))];
   if (tags.length) lines.push(tags.join(" · "));
-  if (isProject && p.builder) lines.push(`by ${p.builder}`);
-  if (price.amount && price.amount !== "—") {
-    lines.push("", `*${price.label}:* ${price.amount}${price.suffix ? ` ${price.suffix}` : ""}`);
-  }
+  if (isProject && p.builder) lines.push(`கட்டுநர்: ${p.builder}`);
+  const price = priceLineTa(p);
+  if (price) lines.push("", price);
 
   const many = locationsOf(p);
   const place = many.length > 1
     ? many.map((l) => formatLocation(l)).join(" · ")
-    : [...new Set([p.locality, p.city, p.district].filter(Boolean))].join(", ");
-  if (place) lines.push(`*${many.length > 1 ? "Locations" : "Location"}:* ${place}`);
+    : [...new Set([p.localityTa || p.locality, p.cityTa || p.city, p.districtTa || p.district].filter(Boolean))].join(", ");
+  if (place) lines.push(`*${many.length > 1 ? "இடங்கள்" : "இடம்"}:* ${place}`);
   if (p.address) lines.push(p.address);
 
-  const area = p.areaMin != null ? formatArea(p.areaMin, p.areaMax, p.areaUnit || "sqft") : null;
-  const facts = isProject
+  const unit = areaUnitTa || p.areaUnitTa || p.areaUnit || "sqft";
+  const area = p.areaMin != null
+    ? `${num(p.areaMin)}${p.areaMax != null && Number(p.areaMax) !== Number(p.areaMin) ? ` – ${num(p.areaMax)}` : ""} ${unit}`
+    : null;
+  const perSqft = p.pricePerSqft ? formatINRTa(p.pricePerSqft) : null;
+  const status = p.possessionStatus ? (POSSESSION_TA[p.possessionStatus] || p.possessionStatus) : null;
+  const perCent = UNITS_PER_CENT[p.priceUnit];
+  let facts = isProject
     ? [
-        ["Sizes", area],
-        ["Unit Price", formatUnitPrice(p)],
-        ["Price / Cent", formatCentPrice(p)],
-        ["Price / sqft", p.pricePerSqft ? formatINR(p.pricePerSqft) : null],
-        ["Total Land Area", p.totalLandArea ? `${p.totalLandArea} ${p.areaUnit || "sqft"}` : null],
-        ["Total Units", p.totalUnits],
-        ["Available Units", p.availableUnits],
-        ["Launch Date", p.launchDate ? new Date(p.launchDate).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : null],
-        ["Possession", p.possession || p.possessionStatus ? formatPossession(p.possession, p.possessionStatus) : null],
-        ["Payment Plan", p.paymentPlan],
-        ["Home Loan", p.loanAvailable ? "Available" : null],
+        ["அளவுகள்", area],
+        ["யூனிட் விலை", unitPriceTa(p)],
+        ["விலை / சென்ட்", p.unitPrice && perCent ? formatINRTa(Math.round(p.unitPrice * perCent)) : null],
+        ["விலை / சதுர அடி", perSqft],
+        ["மொத்த நிலப்பரப்பு", p.totalLandArea ? `${p.totalLandArea} ${unit}` : null],
+        ["மொத்த யூனிட்கள்", p.totalUnits],
+        ["கிடைக்கும் யூனிட்கள்", p.availableUnits],
+        ["அறிமுக தேதி", p.launchDate ? new Date(p.launchDate).toLocaleDateString("ta-IN", { day: "numeric", month: "short", year: "numeric" }) : null],
+        ["ஒப்படைப்பு", status || (p.possession ? formatPossession(p.possession, p.possessionStatus) : null)],
+        ["கட்டணத் திட்டம்", p.paymentPlan],
+        ["வீட்டுக் கடன்", p.loanAvailable ? "கிடைக்கும்" : null],
         ["RERA", p.rera],
       ]
     : [
-        ["Area", area],
-        ["Dimensions (L × W)", formatDimensions(p.plotLength, p.plotWidth)],
-        ["Price / sqft", p.pricePerSqft ? formatINR(p.pricePerSqft) : null],
-        ["Facing", p.facing],
-        ["Furnishing", p.furnishing],
-        ["Floor", p.floor],
-        ["Age", formatPropertyAge(p)],
-        ["Status", p.possessionStatus],
+        ["பரப்பளவு", area],
+        ["அளவு (நீளம் × அகலம்)", p.plotLength && p.plotWidth ? `${num(p.plotLength)} × ${num(p.plotWidth)} அடி` : null],
+        ["விலை / சதுர அடி", perSqft],
+        ["திசை", p.facing ? (facingTa || p.facing) : null],
+        ["ஃபர்னிஷிங்", p.furnishing ? (FURNISHING_TA[p.furnishing] || p.furnishing) : null],
+        ["தளம்", p.floor],
+        ["கட்டிட வயது", p.propertyAge ? (PROPERTY_AGE_TA[p.propertyAge] || p.propertyAge) : p.ageYears ? `${p.ageYears} ஆண்டு` : null],
+        ["நிலை", status],
         ["RERA", p.rera],
       ];
+  if (p.listingType === "jv" && p.jv) {
+    const jv = p.jv;
+    facts = [
+      ["பரப்பளவு", Number(jv.landArea) > 0 ? `${num(jv.landArea)} ${jvTa("areaUnit", jv.landAreaUnit) || jv.landAreaUnit || ""}`.trim() : area],
+      ["சொத்து வகை", jvTa("landType", jv.landType) || null],
+      ["திட்ட வகை", (jv.projectTypes || []).map((v) => jvTa("projectTypes", v) || jvLabel("projectTypes", v)).join(", ")],
+      ["சாலை அகலம்", Number(jv.roadWidth) > 0 ? `${num(jv.roadWidth)} ${jv.roadWidthUnit === "m" ? "மீட்டர்" : "அடி"}` : null],
+      ["அடையாளம்", jv.landmark],
+    ];
+  }
   const filled = facts.filter(([, v]) => v != null && v !== "" && v !== "—");
   if (filled.length) {
-    lines.push("", isProject ? "*Project Overview*" : "*Overview*");
+    lines.push("", isProject ? "*திட்ட விவரங்கள்*" : "*விவரங்கள்*");
     filled.forEach(([label, v]) => lines.push(`• ${label}: ${v}`));
   }
 
-  if (amenityNames.length) lines.push("", "*Amenities*", amenityNames.join(", "));
-  if (p.description?.trim()) lines.push("", "*Description*", p.description.trim());
-  if (contactPhone) lines.push("", `*Contact:* ${contactPhone}`);
-  if (p.publicId) lines.push(`ID: ${p.publicId}`);
+  if (amenityNames.length) lines.push("", "*வசதிகள்*", amenityNames.join(", "));
+  if (p.description?.trim()) lines.push("", "*விளக்கம்*", p.description.trim());
+  if (url) lines.push("", `*பார்க்க:* ${url}`);
+  if (contactPhone) lines.push("", `*தொடர்புக்கு:* ${contactPhone}`);
+  if (p.publicId) lines.push(`ஐடி: ${p.publicId}`);
 
   return lines.join("\n");
 }

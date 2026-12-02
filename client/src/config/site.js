@@ -2,10 +2,9 @@ export const site = {
   name: "Red House",
   short: "Red House",
   tagline: "Find your place in Tamil Nadu",
-  phone: "+91 90000 12345",
-  email: "hello@redhouse.in",
-  hqCity: "Chennai",
-  address: "Chennai HQ, Anna Salai, Tamil Nadu 600002",
+  phone: "+91 90259 97259",
+  hqCity: "Coimbatore",
+  address: "Near CODISSIA Trade Fair Complex, Avinashi Road, Coimbatore",
   // Real handles, not bare homepages. The footer renders only the entries
   // present here, so removing one removes its icon rather than leaving a
   // link that drops the visitor on a logged-out platform home page.
@@ -14,7 +13,7 @@ export const site = {
     instagram: "https://www.instagram.com/redhouseproperties",
     youtube: "https://www.youtube.com/@redhouseproperties",
     linkedin: "https://www.linkedin.com/company/redhouseproperties",
-    whatsapp: "https://wa.me/919000012345",
+    whatsapp: "https://wa.me/919025997259",
   },
 };
 
@@ -44,6 +43,7 @@ export const primaryNav = [
     label: "For Tenants",
     children: [
       { label: "Rent Home", to: "/rent" },
+      { label: "PG / Hostel", to: "/pg" },
     ],
   },
   {
@@ -59,6 +59,8 @@ export const primaryNav = [
     label: "For Owners",
     children: [
       { label: "Post Property FREE", to: "/post-property" },
+      { label: "Post PG / Hostel", to: "/post-pg" },
+      { label: "Post Joint Venture (JV)", to: "/post-jv" },
     ],
   },
   {
@@ -66,6 +68,7 @@ export const primaryNav = [
     children: [
       { label: "Channel Partners Directory", to: "/agents" },
       { label: "Become a Channel Partner", to: "/become-agent" },
+      { label: "Joint Venture Lands", to: "/joint-ventures" },
       { label: "Post Project", to: "/post-project" },
     ],
   },
@@ -73,8 +76,9 @@ export const primaryNav = [
 
 export const bottomTabs = [
   { label: "Home", to: "/", icon: "Home" },
-  { label: "Search", to: "/buy", icon: "Search" },
+  { label: "Search", to: "/search", icon: "Search" },
   { label: "Favorites", to: "/favorites", icon: "Heart" },
   { label: "Compare", to: "/compare", icon: "Layers" },
-  { label: "Post", to: "/agent/offerings", icon: "User" },
+  // Straight to the post form; RequireAgent handles sign-in / registration.
+  { label: "Post", to: "/post-property", icon: "User" },
 ];

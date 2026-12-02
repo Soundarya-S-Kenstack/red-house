@@ -58,7 +58,7 @@ const TERMS = [
   {
     heading: "7. Contact",
     body: [
-      `Questions about these terms: ${site.email} or ${site.phone}.`,
+      `Questions about these terms: call or WhatsApp ${site.phone}.`,
     ],
   },
 ];
@@ -99,13 +99,13 @@ const PRIVACY = [
     heading: "5. Retention and your choices",
     body: [
       "We keep account and listing data for as long as your account is active. You can edit or delete your listings at any time from your dashboard, and update your profile details from your account page.",
-      `To request access to, correction of, or deletion of your personal data, write to ${site.email}.`,
+      `To request access to, correction of, or deletion of your personal data, call or WhatsApp ${site.phone}.`,
     ],
   },
   {
     heading: "6. Contact",
     body: [
-      `Questions about privacy: ${site.email} or ${site.phone}.`,
+      `Questions about privacy: call or WhatsApp ${site.phone}.`,
     ],
   },
 ];

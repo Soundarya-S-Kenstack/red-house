@@ -5,8 +5,9 @@ import {
   Database, BarChart3, Settings, Shield, LogOut, Menu, X,
   ArrowLeft, ChevronDown, Search, UserCircle, SlidersHorizontal,
   Building2, LayoutGrid, Boxes, Wrench, Megaphone, MessageCircle,
-  Image as ImageIcon
+  Image as ImageIcon, BedDouble, Handshake, PlusCircle
 } from "lucide-react";
+import { POST_LINKS } from "../../lib/format";
 import logo from "../../assets/logo.webp";
 import { useAuthStore } from "../../store/useAuthStore";
 import { useAuth } from "../../hooks/useAuth";
@@ -36,9 +37,18 @@ const NAV_GROUPS = [
         children: [
           { to: "/admin/listings/properties", label: "Properties", icon: Building2 },
           { to: "/admin/listings/projects",   label: "Projects",   icon: LayoutGrid },
+          { to: "/admin/listings/pg",         label: "PG / Hostels", icon: BedDouble },
+          { to: "/admin/listings/jv",         label: "Joint Ventures", icon: Handshake },
           { to: "/admin/listings/products",   label: "Products",   icon: Boxes },
           { to: "/admin/listings/services",   label: "Services",   icon: Wrench },
         ],
+      },
+      {
+        to: "/admin/post",
+        label: "Post New",
+        icon: PlusCircle,
+        perms: ["listings.approve"],
+        children: POST_LINKS.map((l) => ({ ...l, icon: PlusCircle })),
       },
       { to: "/admin/enquiries", label: "Leads", icon: MessageSquare, perms: ["listings.view", "analytics.view"] },
       { to: "/admin/agents", label: "Channel Partners", icon: BadgeCheck, perms: ["agents.view"] },

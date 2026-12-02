@@ -1,14 +1,18 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowLeft, CheckCircle2 } from "lucide-react";
 import Container from "../components/common/Container";
 import Button from "../components/common/Button";
 import ProjectWizard from "../components/postproperty/ProjectWizard";
+import ProjectTypeFlow from "../components/postproperty/ProjectTypeFlow";
 import ExpiryNotice from "../components/postproperty/ExpiryNotice";
 import { useScrollToTop } from "../hooks/useScrollToTop";
 
 export default function PostProject() {
   const nav = useNavigate();
+  // /post-project?type=apartment (and the old /post-apartment link) opens with
+  // Apartment already picked.
+  const [qs] = useSearchParams();
   // Previously this redirected straight to /projects on success, which left no
   // room to show the listing's expiry date. Publishing now lands on a short
   // confirmation instead.
@@ -44,10 +48,15 @@ export default function PostProject() {
           <div className="mb-6">
             <h1 className="text-3xl font-extrabold text-slate-900">Post a New Project</h1>
             <p className="mt-1 text-sm text-slate-500">
-              Dedicated flow for builders and channel partners to launch apartment or layout projects.
+              Pick Layout or Apartment, then fill in the project details.
             </p>
           </div>
-          <ProjectWizard onDone={(project) => setCreated(project || {})} onBack={() => nav("/")} />
+          <ProjectTypeFlow
+            initialType={qs.get("type")}
+            onDone={(project) => setCreated(project || {})}
+            onBack={() => nav("/")}
+            renderLayout={(p) => <ProjectWizard {...p} lockedType="Layout" />}
+          />
         </>
       )}
     </Container>

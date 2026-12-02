@@ -1,4 +1,4 @@
-import { Building2, FileSignature, KeyRound, Search, Tag } from "lucide-react";
+import { Building2, FileSignature, Handshake, KeyRound, Search, Tag } from "lucide-react";
 import { cn } from "../../lib/cn";
 import { listingPurpose } from "../../lib/format";
 
@@ -8,6 +8,7 @@ const STYLES = {
   lease: { icon: FileSignature, cls: "bg-violet-600 text-white ring-violet-700/20" },
   wanted: { icon: Search, cls: "bg-amber-500 text-white ring-amber-600/30" },
   project: { icon: Building2, cls: "bg-teal-600 text-white ring-teal-700/20" },
+  jv: { icon: Handshake, cls: "bg-emerald-700 text-white ring-emerald-800/20" },
 };
 
 /**

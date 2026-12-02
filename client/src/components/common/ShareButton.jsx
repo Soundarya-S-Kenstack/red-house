@@ -44,7 +44,7 @@ export default function ShareButton({ title, text, files = [], url, size = "sm",
     setOpen((v) => !v);
   };
 
-  const full = url ? `${text}\n\n${url}` : text;
+  const full = url && !text?.includes(url) ? `${text}\n\n${url}` : text;
   const enc = encodeURIComponent(full);
   const encUrl = encodeURIComponent(url || "");
   const targets = [

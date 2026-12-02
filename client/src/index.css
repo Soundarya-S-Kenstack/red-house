@@ -105,6 +105,75 @@
 .admin-table-scroll::-webkit-scrollbar-thumb:hover { background: #05966999; }
 .admin-table-scroll { scrollbar-width: thin; scrollbar-color: #05966955 transparent; }
 
+/* Panel tables on phones: every row becomes a stacked card. TableCard
+   (components/admin/ui.jsx) copies each column heading onto its cells as
+   data-label, shown on the left of each line. A cell whose heading is empty
+   (the actions column) becomes a full-width button row at the card's foot.
+   !important is only used to beat the row-hover stripe Tr draws on the first
+   cell's ::before. */
+@media (max-width: 767.98px) {
+  .rt-cards { overflow-x: visible; }
+  .rt-cards table { min-width: 0 !important; border-spacing: 0; }
+  .rt-cards thead { display: none; }
+  .rt-cards tbody, .rt-cards tbody tr, .rt-cards tbody td { display: block; width: 100%; }
+  .rt-cards tbody tr {
+    margin: 0 0 0.5rem;
+    padding: 0.5rem 0.875rem;
+    border: 1px solid rgb(226 232 240);
+    border-radius: 0.875rem;
+    background: #fff;
+  }
+  .rt-cards tbody tr:last-child { margin-bottom: 0; }
+  /* Label in a fixed left column; the cell's own content — however many
+     pieces it has (name + phone, title + tag) — stacks in the right column. */
+  .rt-cards tbody td {
+    display: grid;
+    grid-template-columns: minmax(5.25rem, 32%) minmax(0, 1fr);
+    column-gap: 0.75rem;
+    align-items: start;
+    max-width: none !important;
+    padding: 0.4rem 0 !important;
+    border: 0 !important;
+    text-align: right;
+    white-space: normal !important;
+    overflow-wrap: anywhere;
+    background: transparent !important;
+  }
+  .rt-cards tbody td > * { grid-column: 2; justify-self: end; min-width: 0; max-width: 100%; }
+  .rt-cards tbody td::before {
+    content: attr(data-label);
+    grid-column: 1;
+    grid-row: 1 / span 6;
+    position: static !important;
+    width: auto !important;
+    height: auto !important;
+    padding-top: 0.15rem;
+    border-radius: 0 !important;
+    background: none !important;
+    opacity: 1 !important;
+    color: rgb(100 116 139);
+    font-size: 0.6875rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    text-align: left;
+  }
+  /* Action cells (no heading, or "Actions"): a full-width button row at the
+     card's foot, buttons wrapping from the left. */
+  .rt-cards tbody td[data-label=""],
+  .rt-cards tbody td[data-label="Actions" i] {
+    grid-template-columns: minmax(0, 1fr);
+    margin-top: 0.25rem;
+    padding-top: 0.6rem !important;
+    border-top: 1px solid rgb(241 245 249) !important;
+    text-align: left;
+  }
+  .rt-cards tbody td[data-label=""]::before,
+  .rt-cards tbody td[data-label="Actions" i]::before { display: none; }
+  .rt-cards tbody td[data-label=""] > *,
+  .rt-cards tbody td[data-label="Actions" i] > * { grid-column: 1; justify-self: start; flex-wrap: wrap; }
+}
+
 .scrollbar-thin::-webkit-scrollbar { height: 6px; width: 6px; }
 .scrollbar-thin::-webkit-scrollbar-thumb { @apply bg-line rounded; }
 

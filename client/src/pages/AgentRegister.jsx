@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import Container from "../components/common/Container";
 import Input from "../components/common/Input";
 import Button from "../components/common/Button";
@@ -8,14 +8,7 @@ import { serviceAreasPayload } from "../lib/serviceAreas";
 import { useAuthStore } from "../store/useAuthStore";
 import { useUiStore } from "../store/useUiStore";
 import { api, ApiError } from "../lib/api";
-import { Sparkles, Check, Building2, ShieldCheck, Phone } from "lucide-react";
-
-const BENEFITS = [
-  "List unlimited properties across Tamil Nadu",
-  "A public profile page buyers can find and contact",
-  "Verified partner badge once your KYC is approved",
-  "Direct buyer leads — no brokerage cuts",
-];
+import { Building2, ShieldCheck, Phone } from "lucide-react";
 
 /**
  * Channel Partner registration — a single self-contained form.
@@ -26,14 +19,17 @@ const BENEFITS = [
  * name, service areas, phone and the OTP.
  */
 export default function AgentRegister() {
+  const [searchParams] = useSearchParams();
   const [f, setF] = useState(() => {
     const u = useAuthStore.getState().user;
+    // Arriving from the partner sign-in sheet with a new number.
+    const fromLogin = (searchParams.get("phone") || "").replace(/\D/g, "").slice(-10);
     return {
       agencyName: "",
       areas: [],
       areaDistrictId: "",
       areaDistrict: null,
-      phone: u?.phone || "",
+      phone: u?.phone || fromLogin || "",
       otp: "",
     };
   });
@@ -46,6 +42,11 @@ export default function AgentRegister() {
   const login = useAuthStore((s) => s.login);
   const toast = useUiStore((s) => s.showToast);
   const navigate = useNavigate();
+  // Sent here by RequireAgent (e.g. from Post Property): go back there once
+  // registered instead of dropping the partner on the dashboard.
+  const location = useLocation();
+  const from = location.state?.from;
+  const doneTo = typeof from === "string" && from.startsWith("/") && !from.startsWith("/become-agent") ? from : "/agent/offerings";
 
   const set = (k, v) => setF((s) => ({ ...s, [k]: v }));
   const phoneValid = /^[6-9]\d{9}$/.test(f.phone);
@@ -72,9 +73,9 @@ export default function AgentRegister() {
   useEffect(() => {
     if (user?.role === "agent" && user?.hasAgentProfile) {
       toast("You're already registered as a channel partner", "info");
-      navigate("/agent/offerings");
+      navigate(doneTo, { replace: true });
     }
-  }, [user, navigate, toast]);
+  }, [user, navigate, toast, doneTo]);
 
   /** Step 1 — validate the details, then send the code to the given number. */
   const sendOtp = async () => {
@@ -117,13 +118,13 @@ export default function AgentRegister() {
       const res = await api.post("/agents/register", registerBody(auth.user?.name || f.agencyName.trim()));
       login(res.user, res.access_token);
       toast("Welcome to the Red House Channel Partner Network!", "success");
-      navigate("/agent/offerings");
+      navigate(doneTo, { replace: true });
     } catch (e) {
       // An account that's already a partner shouldn't read as a failure —
       // they're signed in now, so just take them to the dashboard.
       if (e instanceof ApiError && e.status === 409) {
         toast("You're already registered as a channel partner", "info");
-        navigate("/agent/offerings");
+        navigate(doneTo, { replace: true });
         return;
       }
       setError(e instanceof ApiError ? e.message : "Registration failed");
@@ -145,7 +146,7 @@ export default function AgentRegister() {
       const res = await api.post("/agents/register", registerBody(user?.name || f.agencyName.trim()));
       login(res.user, res.access_token);
       toast("Welcome to the Red House Channel Partner Network!", "success");
-      navigate("/agent/offerings");
+      navigate(doneTo, { replace: true });
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Registration failed");
     } finally {
@@ -154,49 +155,11 @@ export default function AgentRegister() {
   };
 
   return (
-    <Container className="py-8 lg:py-12">
-      <div className="max-w-4xl mx-auto grid lg:grid-cols-[320px_1fr] gap-6 lg:gap-8 items-start">
-        {/* LEFT — brand panel, mirroring the Channel Partner login modal */}
-        <aside className="rounded-3xl p-7 text-white relative overflow-hidden bg-gradient-to-br from-indigo-700 via-violet-600 to-purple-700 lg:sticky lg:top-24">
-          <svg className="pointer-events-none absolute inset-0 w-full h-full opacity-10" viewBox="0 0 400 400" aria-hidden="true">
-            <defs>
-              <pattern id="cp-dots" width="24" height="24" patternUnits="userSpaceOnUse">
-                <circle cx="2" cy="2" r="1.2" fill="white" />
-              </pattern>
-            </defs>
-            <rect width="400" height="400" fill="url(#cp-dots)" />
-          </svg>
-
-          <div className="relative">
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/15 text-white text-[11px] font-bold">
-              <Sparkles className="w-3 h-3" /> Channel Partner Network
-            </div>
-            {/* Explicit text-white: the base layer styles every h1-h4 with
-                `text-ink`, and that element rule beats the colour inherited
-                from the panel — leaving the heading near-black on purple. */}
-            <h1 className="mt-3 text-2xl font-extrabold leading-tight text-white">
-              Grow your business with Red House
-            </h1>
-            <p className="mt-2 text-sm text-white/85 leading-relaxed">
-              Takes under a minute — your business name, the towns you serve
-              and a mobile number we can verify.
-            </p>
-
-            <ul className="mt-6 space-y-3">
-              {BENEFITS.map((b) => (
-                <li key={b} className="flex items-start gap-2.5 text-sm text-white/90">
-                  <Check className="w-4 h-4 mt-0.5 shrink-0" />
-                  <span>{b}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </aside>
-
-        {/* RIGHT — the form */}
+    <Container className="py-5 lg:py-12">
+      <div className="max-w-2xl mx-auto">
         <div className="bg-white border border-line rounded-3xl shadow-sm overflow-hidden">
           <div className="px-6 sm:px-8 py-5 border-b border-line">
-            <h2 className="text-lg font-extrabold text-ink">Register as a Channel Partner</h2>
+            <h1 className="text-lg font-extrabold text-ink">Register as a Channel Partner</h1>
             <p className="text-sm text-ink-secondary mt-0.5">
               {otpSent
                 ? "Enter the code we sent to confirm your number."
