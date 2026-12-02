@@ -4,7 +4,6 @@ import {
   ArrowRight,
   BadgeCheck,
   Check,
-  Mail,
   MapPin,
   Phone,
   ShieldCheck,
@@ -139,12 +138,6 @@ export default function Footer() {
                 <Phone className="w-4 h-4 text-brand-accent shrink-0" />
                 <a href={`tel:${site.phone.replace(/\s/g, "")}`} className="hover:text-white transition">
                   {site.phone}
-                </a>
-              </li>
-              <li className="flex items-center gap-3">
-                <Mail className="w-4 h-4 text-brand-accent shrink-0" />
-                <a href={`mailto:${site.email}`} className="hover:text-white transition">
-                  {site.email}
                 </a>
               </li>
             </ul>

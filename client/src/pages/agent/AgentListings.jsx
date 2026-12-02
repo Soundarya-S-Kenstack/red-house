@@ -3,19 +3,21 @@ import { Link, useSearchParams } from "react-router-dom";
 import { Pencil, Share2, Trash2, Plus, Eye, ExternalLink, Search, SlidersHorizontal, X } from "lucide-react";
 import { api, ApiError } from "../../lib/api";
 import { useUiStore } from "../../store/useUiStore";
-import { formatINR, listingContactLinks, relativeDate } from "../../lib/format";
+import { formatINR, listingContactLinks, listingKindLabel, relativeDate } from "../../lib/format";
+import { jvHeadline } from "../../lib/jv";
 import {
   PageHeader, StatusBadge, TableCard, Thead, Th, Tbody, Tr, Td, DataState, Select
 } from "../../components/admin/ui";
 import Button from "../../components/common/Button";
 import QuickEditModal from "../../components/dashboard/QuickEditModal";
-import { IS_PHONE, fetchShareFiles, listingShareText, sendListingToMyWhatsApp, shareFilesWithPoster, shareListing } from "../../lib/listingShare";
+import { IS_PHONE, fetchShareFiles, listingPageUrl, listingShareText, sendListingToMyWhatsApp, shareFilesWithPoster, shareListing } from "../../lib/listingShare";
 import Modal from "../../components/common/Modal";
 import ProductServiceForm from "../../components/admin/ProductServiceForm";
 import AgentListingFormModal from "../../components/agent/AgentListingFormModal";
 import ListingFilters from "../../components/agent/ListingFilters";
 import { cn } from "../../lib/cn";
 import { BilingualJoin } from "../../components/common/Bilingual";
+import { tamilOf } from "../../lib/bilingual";
 
 /** The search-bar filters this table understands, as URL query keys. */
 const FILTER_KEYS = ["category", "type", "subType", "districtId", "district", "cityId", "city", "locality"];
@@ -25,9 +27,13 @@ const KIND_OPTIONS = [
   { value: "", label: "All types" },
   { value: "property", label: "Properties" },
   { value: "project", label: "Projects" },
+  { value: "pg", label: "PG / Hostels" },
+  { value: "jv", label: "Joint Ventures" },
   { value: "product", label: "Products" },
   { value: "service", label: "Services" },
 ];
+// PG / Hostel and Joint Venture are property sub-types with their own pages.
+const PROPERTY_SUBTYPES = ["pg", "jv"];
 const STATUS_OPTIONS = [
   { value: "", label: "Any status" },
   { value: "active", label: "Active" },
@@ -40,6 +46,8 @@ const KIND_META = {
   project:  { title: "Projects",   subtitle: "Manage every project you've posted.",  postTo: "/post-project", postLabel: "New Project"  },
   product:  { title: "Products",   subtitle: "Manage every product you've posted.",  postTo: "/post-product",  postLabel: "New Product"  },
   service:  { title: "Services",   subtitle: "Manage every service you've posted.",  postTo: "/post-service",  postLabel: "New Service"  },
+  pg:       { title: "PG / Hostels", subtitle: "Manage every PG / hostel you've posted.", postTo: "/post-pg", postLabel: "New PG / Hostel" },
+  jv:       { title: "Joint Ventures", subtitle: "Manage every joint venture land you've posted.", postTo: "/post-jv", postLabel: "New Joint Venture" },
 };
 
 function detailPath(item) {
@@ -53,6 +61,10 @@ function displayTitle(item) {
 }
 
 function displayPrice(item) {
+  if (item.listingType === "jv") {
+    const h = jvHeadline(item.jv);
+    return h.suffix ? `${h.amount} ${h.suffix}` : h.amount;
+  }
   if (item.listingKind === "product") return formatINR(item.discountPrice ?? item.price);
   if (item.listingKind === "service") return item.pricingPlans?.length ? `${item.pricingPlans.length} plan(s)` : "—";
   if (item.monthlyRent) return `${formatINR(item.monthlyRent)}/mo`;
@@ -92,7 +104,9 @@ export default function AgentListings({ lockedKind } = {}) {
   const filtered = useMemo(() => {
     if (!rows) return rows;
     return rows.filter((r) => {
-      if (kind && r.listingKind !== kind) return false;
+      if (PROPERTY_SUBTYPES.includes(kind)) {
+        if (r.listingKind !== "property" || r.listingType !== kind) return false;
+      } else if (kind && r.listingKind !== kind) return false;
       if (status && r.status !== status) return false;
       if (q && !`${displayTitle(r) || ""}`.toLowerCase().includes(q.toLowerCase())) return false;
 
@@ -114,7 +128,8 @@ export default function AgentListings({ lockedKind } = {}) {
   // Rows carry amenity codes; the share text names them.
   useEffect(() => {
     api.get("/master/amenities")
-      .then((list) => setAmenityLabels(Object.fromEntries((list || []).map((a) => [a.code, a.label]))))
+      // Tamil names: the share text is in Tamil.
+      .then((list) => setAmenityLabels(Object.fromEntries((list || []).map((a) => [a.code, tamilOf(a) || a.label]))))
       .catch(() => {});
   }, []);
 
@@ -133,6 +148,7 @@ export default function AgentListings({ lockedKind } = {}) {
       {
         amenityNames: (item.amenities || []).map((c) => amenityLabels[c]).filter(Boolean),
         contactPhone: listingContactLinks(item)?.tel?.replace(/^tel:/, ""),
+        url: listingPageUrl(item.listingKind, item.slug),
       },
     );
     const files = await shareFilesWithPoster(text, await fetchShareFiles(item.images), item.publicId || item.slug);
@@ -180,7 +196,7 @@ export default function AgentListings({ lockedKind } = {}) {
         subtitle={meta?.subtitle || "Manage every property, project, product, or service you've posted."}
         actions={
           <div className="flex items-center gap-2">
-            {lockedKind === "product" || lockedKind === "service" ? (
+            {["product", "service", ...PROPERTY_SUBTYPES].includes(lockedKind) ? (
               <Link to={meta.postTo} className="btn-primary btn-md inline-flex items-center gap-2">
                 <Plus className="w-4 h-4" /> {meta.postLabel}
               </Link>
@@ -268,7 +284,7 @@ export default function AgentListings({ lockedKind } = {}) {
                     <BilingualJoin row={item} fields={["locality", "city"]} className="text-xs text-ink-muted mt-0.5" />
                   )}
                 </Td>
-                <Td className="capitalize">{item.listingKind}{item.listingType ? ` · ${item.listingType}` : ""}</Td>
+                <Td>{listingKindLabel(item.listingKind, item.listingType)}</Td>
                 <Td className="font-semibold">{displayPrice(item)}</Td>
                 <Td className="tabular-nums text-ink-secondary">
                   <span className="inline-flex items-center gap-1"><Eye className="w-3.5 h-3.5" /> {item.viewsCount || 0}</span>

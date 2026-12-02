@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Core\ApiException;
+use App\Core\ListingVisibility;
 use App\Core\Database;
 use App\Helpers\Str;
 use App\Repositories\AgentRepository;
@@ -41,10 +42,11 @@ class ServiceListingService
         return array_map([$this, 'mapRow'], $this->services->search($filters, $page, $limit));
     }
 
-    public function detail(string $slug): array
+    public function detail(string $slug, ?int $viewerId = null, ?string $viewerRole = null): array
     {
         $row = $this->services->findBySlugWithRelations($slug);
-        if (!$row) {
+        // Unpublished listings: owner and Super Admin only (see ListingVisibility).
+        if (!$row || !ListingVisibility::canView($row, $viewerId, $viewerRole)) {
             throw new ApiException('Service not found', 404);
         }
         $this->services->update((int) $row['id'], ['views_count' => (int) $row['views_count'] + 1]);

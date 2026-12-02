@@ -118,7 +118,7 @@ export default function PostProperty() {
             <div className="space-y-6">
               <div>
                 <span className="text-xs font-bold uppercase tracking-widest text-blue-600">Step 1 of 2</span>
-                <h2 className="mt-1 text-2xl sm:text-3xl font-extrabold text-slate-900">What would you like to do?</h2>
+                <h2 className="mt-1 text-2xl sm:text-3xl font-extrabold text-slate-900">What would you like to post?</h2>
                 <p className="text-sm text-slate-600 mt-1">Select your goal to customize the listing fields for maximum buyer reach.</p>
               </div>
               <IntentChooser onSelect={setIntent} />

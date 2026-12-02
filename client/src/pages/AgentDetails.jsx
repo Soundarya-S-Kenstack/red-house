@@ -1,5 +1,5 @@
 import { Link, useParams } from "react-router-dom";
-import { Mail, MapPin, MessageCircle, Phone, QrCode, Star } from "lucide-react";
+import { Mail, MapPin, MessageCircle, Phone, QrCode, Search, SlidersHorizontal, Star, X } from "lucide-react";
 import Container from "../components/common/Container";
 import Button from "../components/common/Button";
 import EmptyState from "../components/common/EmptyState";
@@ -12,12 +12,37 @@ import ServiceCard from "../components/property/ServiceCard";
 import { useAgent, useAllProjects, useAllProperties, useCatalogStatus } from "../hooks/useProperties";
 import { useAllProducts, useAllServices } from "../hooks/useListings";
 import Modal from "../components/common/Modal";
+import Dropdown from "../components/common/Dropdown";
 import { ProfileQrPanel } from "../components/agent/AgentProfileQr";
 import { agentProfileUrl } from "../lib/agentProfile";
 import { useMemo, useState } from "react";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
+import { applyFilters, applySort } from "../lib/filter";
+import { cn } from "../lib/cn";
 
 const ownedBy = (rows, agentId) => rows.filter((r) => String(r.agentId) === String(agentId));
+
+// Type chips on the profile, in the same order as the post-property grid.
+// Only types the partner actually has are shown.
+const KIND_CHIPS = [
+  { value: "buy", label: "Sell" },
+  { value: "rent", label: "Rent / Lease" },
+  { value: "wanted", label: "Wanted" },
+  { value: "commercial", label: "Commercial" },
+  { value: "plot", label: "Plots" },
+  { value: "project", label: "Projects" },
+  { value: "jv", label: "JV" },
+  { value: "pg", label: "PG / Hostel" },
+  { value: "product", label: "Products" },
+  { value: "service", label: "Services" },
+];
+const SORTS = [
+  { value: "newest", label: "Newest first" },
+  { value: "priceAsc", label: "Price: low to high" },
+  { value: "priceDesc", label: "Price: high to low" },
+];
+const EMPTY_FILTERS = { kind: "", type: "", q: "", district: "", city: "", sort: "newest" };
+const uniqueSorted = (vals) => [...new Set(vals.filter(Boolean))].sort((a, b) => a.localeCompare(b));
 
 export default function AgentDetails() {
   const { id } = useParams();
@@ -28,10 +53,66 @@ export default function AgentDetails() {
   const products = useAllProducts();
   const services = useAllServices();
   const { error, retry } = useCatalogStatus("agents");
-  const listings = useMemo(() => ownedBy(props, id).slice(0, 12), [props, id]);
-  const agentProjects = useMemo(() => ownedBy(projects, id), [projects, id]);
-  const agentProducts = useMemo(() => ownedBy(products, id), [products, id]);
-  const agentServices = useMemo(() => ownedBy(services, id), [services, id]);
+  const allListings = useMemo(() => ownedBy(props, id), [props, id]);
+  const allProjects = useMemo(() => ownedBy(projects, id), [projects, id]);
+  const allProducts = useMemo(() => ownedBy(products, id), [products, id]);
+  const allServices = useMemo(() => ownedBy(services, id), [services, id]);
+
+  // Profile filters: type, keyword, location and sort over everything this
+  // partner has posted. Location options come from their own listings, so a
+  // choice never leads to an empty page.
+  const [f, setF] = useState(EMPTY_FILTERS);
+  const setFilter = (patch) => setF((s) => ({ ...s, ...patch }));
+  const filtersActive = Boolean(f.kind || f.type || f.q || f.district || f.city);
+
+  const kindCounts = useMemo(() => {
+    const counts = {};
+    for (const r of allListings) counts[r.listingType] = (counts[r.listingType] || 0) + 1;
+    counts.project = (counts.project || 0) + allProjects.length;
+    counts.product = allProducts.length;
+    counts.service = allServices.length;
+    return counts;
+  }, [allListings, allProjects, allProducts, allServices]);
+  const kindChips = KIND_CHIPS.filter((k) => kindCounts[k.value] > 0);
+
+  const everything = useMemo(
+    () => [...allListings, ...allProjects, ...allProducts, ...allServices],
+    [allListings, allProjects, allProducts, allServices]
+  );
+  const districtOptions = useMemo(() => uniqueSorted(everything.map((r) => r.district)), [everything]);
+  // Property types (Apartment, Villa, Plot, …) among the listings of the
+  // chosen kind, so the list never offers a type that leads to nothing.
+  const typeOptions = useMemo(
+    () => uniqueSorted(
+      [...allListings, ...allProjects]
+        .filter((r) => !f.kind || (f.kind === "project" ? allProjects.includes(r) || r.listingType === "project" : r.listingType === f.kind))
+        .map((r) => r.type)
+    ),
+    [allListings, allProjects, f.kind]
+  );
+  const cityOptions = useMemo(
+    () => uniqueSorted(everything.filter((r) => !f.district || r.district === f.district).map((r) => r.city)),
+    [everything, f.district]
+  );
+
+  const run = (rows, kindsHere) => {
+    if (f.kind && !kindsHere(f.kind)) return [];
+    let out = applyFilters(rows, {
+      q: f.q.trim() || undefined,
+      type: f.type ? [f.type] : undefined,
+      district: f.district ? [f.district] : undefined,
+      city: f.city ? [f.city] : undefined,
+    });
+    if (f.kind && !["product", "service", "project"].includes(f.kind)) {
+      out = out.filter((r) => r.listingType === f.kind);
+    }
+    return applySort(out, f.sort);
+  };
+  const listings = run(allListings.filter((r) => r.listingType !== "project"), (k) => !["product", "service", "project"].includes(k));
+  const agentProjects = run([...allProjects, ...allListings.filter((r) => r.listingType === "project")], (k) => k === "project");
+  const agentProducts = run(allProducts, (k) => k === "product");
+  const agentServices = run(allServices, (k) => k === "service");
+  const shownCount = listings.length + agentProjects.length + agentProducts.length + agentServices.length;
 
   const [qrOpen, setQrOpen] = useState(false);
 
@@ -109,12 +190,106 @@ export default function AgentDetails() {
         <p className="text-sm text-ink-secondary mb-4 text-center">Scan to open {agent.name}&apos;s Red House profile.</p>
         <ProfileQrPanel agent={agent} showLinkActions={false} />
       </Modal>
-      <h2 className="text-xl font-bold mt-8 mb-4">Listings by {agent.name}</h2>
-      {listings.length ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-          {listings.map((p) => <PropertyCard key={p.id} property={p} compact />)}
+      {/* FILTERS */}
+      {everything.length > 0 && (
+        <div className="card p-4 mt-8 space-y-3">
+          <div className="flex items-center gap-2 text-sm font-bold text-ink">
+            <SlidersHorizontal className="w-4 h-4 text-brand" /> Filter listings
+            {filtersActive && (
+              <button
+                type="button"
+                onClick={() => setF(EMPTY_FILTERS)}
+                className="ml-auto inline-flex items-center gap-1 text-xs font-semibold text-ink-secondary hover:text-danger"
+              >
+                <X className="w-3.5 h-3.5" /> Clear
+              </button>
+            )}
+          </div>
+          {kindChips.length > 1 && (
+            <div className="flex gap-2 overflow-x-auto no-scrollbar -mx-1 px-1 pb-0.5">
+              {[{ value: "", label: "All" }, ...kindChips].map((k) => (
+                <button
+                  key={k.value || "all"}
+                  type="button"
+                  onClick={() => setFilter({ kind: k.value, type: "" })}
+                  className={cn(
+                    "shrink-0 rounded-full border px-3 py-1.5 text-xs font-semibold transition",
+                    f.kind === k.value
+                      ? "border-brand bg-brand text-white"
+                      : "border-line bg-white text-ink-secondary hover:border-brand/40 hover:text-ink"
+                  )}
+                >
+                  {k.label}
+                  <span className={cn("ml-1.5 tabular-nums", f.kind === k.value ? "text-white/80" : "text-ink-muted")}>
+                    {k.value ? kindCounts[k.value] : everything.length}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
+            <label className="relative block">
+              <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted" />
+              <input
+                value={f.q}
+                onChange={(e) => setFilter({ q: e.target.value })}
+                placeholder="Search title or locality..."
+                className="w-full h-10 pl-9 rounded-lg border-line text-sm focus:border-brand focus:ring-brand-light"
+              />
+            </label>
+            {typeOptions.length > 0 && (
+              <Dropdown
+                value={f.type}
+                onChange={(e) => setFilter({ type: e.target.value })}
+                aria-label="Property type"
+                options={[{ value: "", label: "All property types" }, ...typeOptions]}
+                className="sm:!w-44"
+              />
+            )}
+            <Dropdown
+              value={f.district}
+              onChange={(e) => setFilter({ district: e.target.value, city: "" })}
+              aria-label="District"
+              options={[{ value: "", label: "All districts" }, ...districtOptions]}
+              className="sm:!w-44"
+            />
+            <Dropdown
+              value={f.city}
+              onChange={(e) => setFilter({ city: e.target.value })}
+              aria-label="City"
+              options={[{ value: "", label: "All cities" }, ...cityOptions]}
+              className="sm:!w-44"
+            />
+            <Dropdown
+              value={f.sort}
+              onChange={(e) => setFilter({ sort: e.target.value })}
+              aria-label="Sort"
+              options={SORTS}
+              className="sm:!w-44"
+            />
+          </div>
+          {filtersActive && (
+            <div className="text-xs text-ink-muted">Showing {shownCount} of {everything.length}</div>
+          )}
         </div>
-      ) : <EmptyState title="No listings" />}
+      )}
+
+      {shownCount === 0 && (
+        <div className="mt-6">
+          {filtersActive
+            ? <EmptyState title="No listings match" description="Try a different type, location or keyword." />
+            : <EmptyState title="No listings" />}
+        </div>
+      )}
+
+      {listings.length > 0 && (
+        <>
+          <h2 className="text-xl font-bold mt-8 mb-4">Listings by {agent.name}</h2>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+            {listings.map((p) => <PropertyCard key={p.id} property={p} compact />)}
+          </div>
+        </>
+      )}
       {agentProjects.length > 0 && (
         <>
           <h2 className="text-xl font-bold mt-8 mb-4">Projects by {agent.name}</h2>

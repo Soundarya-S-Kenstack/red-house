@@ -1,4 +1,6 @@
+import { useEffect } from "react";
 import { Outlet, ScrollRestoration } from "react-router-dom";
+import { useAuthStore } from "./store/useAuthStore";
 import Navbar from "./components/layout/Navbar";
 import MobileNav from "./components/layout/MobileNav";
 import Footer from "./components/layout/Footer";
@@ -9,6 +11,9 @@ import ForgotPasswordModal from "./components/auth/ForgotPasswordModal";
 import CompareBar from "./components/property/CompareBar";
 
 export default function App() {
+  // Bring the stored account up to date once per page load (see refreshUser).
+  useEffect(() => { useAuthStore.getState().refreshUser(); }, []);
+
   // No global filter reset here. It used to fire whenever the path wasn't a
   // list page — including property detail pages — so opening a result and
   // going back always wiped the user's search. ListPage now hydrates from the

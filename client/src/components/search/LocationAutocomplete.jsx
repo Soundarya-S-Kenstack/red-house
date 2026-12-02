@@ -15,6 +15,7 @@ export default function LocationAutocomplete({
   onSubmit,
   onSelect,
   placeholder = "Search district, city, or locality across Tamil Nadu",
+  inputId,
 }) {
   const [open, setOpen] = useState(false);
   const [results, setResults] = useState([]);
@@ -45,12 +46,20 @@ export default function LocationAutocomplete({
     return () => clearTimeout(debounceRef.current);
   }, [value]);
 
+  // Ids ride along (as strings, matching the master dropdowns' option
+  // values) so a picked suggestion can also drive the District → City →
+  // Locality pickers and partner matching, which key on ids not names.
+  const ids = (r) => ({
+    districtId: r.district_id != null ? String(r.district_id) : "",
+    cityId: r.city_id != null ? String(r.city_id) : "",
+    areaId: r.locality_id != null ? String(r.locality_id) : "",
+  });
   const toSelected = (r) => {
     if (r.type === "district") {
-      return { type: "District", value: r.name };
+      return { type: "District", value: r.name, district: r.district || r.name, ...ids(r) };
     }
     if (r.type === "city") {
-      return { type: "City", value: r.name, city: r.city, district: r.district };
+      return { type: "City", value: r.name, city: r.city, district: r.district, ...ids(r) };
     }
     return {
       type: "Locality",
@@ -58,6 +67,7 @@ export default function LocationAutocomplete({
       locality: r.name,
       city: r.city,
       district: r.district,
+      ...ids(r),
     };
   };
 
@@ -80,6 +90,7 @@ export default function LocationAutocomplete({
           onBlur={() => setTimeout(() => setOpen(false), 150)}
           onKeyDown={(e) => e.key === "Enter" && onSubmit?.(value)}
           placeholder={placeholder}
+          id={inputId}
           className="flex-1 bg-transparent outline-none text-ink text-base placeholder:text-ink-muted border-0 focus:ring-0 p-0"
         />
         {loading && <Loader2 className="w-4 h-4 text-ink-muted animate-spin" />}

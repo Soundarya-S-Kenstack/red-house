@@ -30,7 +30,7 @@ class AdminController
         return $this->service->dashboard();
     }
 
-    /** GET /api/admin/listings?kind=&status=&page=&limit= — listings.view */
+    /** GET /api/admin/listings?kind=&listingType=&status=&page=&limit= — listings.view */
     public function listings(Request $request): array
     {
         $q = $request->allQuery();
@@ -38,7 +38,8 @@ class AdminController
             $q['kind'] ?? null,
             $q['status'] ?? null,
             max(1, (int) ($q['page'] ?? 1)),
-            (int) ($q['limit'] ?? 20)
+            (int) ($q['limit'] ?? 20),
+            $q['listingType'] ?? null
         );
     }
 

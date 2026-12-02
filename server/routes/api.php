@@ -44,6 +44,7 @@ $router->post('/api/auth/register',          [$authCtrl, 'register']);
 $router->post('/api/auth/login',             [$authCtrl, 'login']);
 $router->post('/api/auth/otp/request',       [$authCtrl, 'requestOtp']);
 $router->post('/api/auth/otp/verify',        [$authCtrl, 'verifyOtp']);
+$router->post('/api/auth/partner-status',    [$authCtrl, 'partnerStatus']);
 $router->post('/api/auth/refresh',           [$authCtrl, 'refresh']);
 $router->post('/api/auth/logout',            [$authCtrl, 'logout']);
 $router->post('/api/auth/logout-all',        [$authCtrl, 'logoutAll'], [$auth]);
@@ -80,7 +81,9 @@ $router->get('/api/agents/{id}',      [$agentCtrl, 'show']);
 // ---- Properties ----------------------------------------------------------
 $propCtrl = new PropertyController();
 $router->get('/api/properties',           [$propCtrl, 'index']);
-$router->get('/api/properties/{slug}',    [$propCtrl, 'show']);
+// Detail routes take an optional token: owners and Super Admins may open
+// listings that aren't active (see App\Core\ListingVisibility).
+$router->get('/api/properties/{slug}',    [$propCtrl, 'show'], [$authOpt]);
 $router->post('/api/properties',          [$propCtrl, 'store'],   [$auth]);
 $router->put('/api/properties/{id}',      [$propCtrl, 'update'],  [$auth]);
 $router->delete('/api/properties/{id}',   [$propCtrl, 'destroy'], [$auth]);
@@ -88,7 +91,7 @@ $router->delete('/api/properties/{id}',   [$propCtrl, 'destroy'], [$auth]);
 // ---- Projects ------------------------------------------------------------
 $projCtrl = new ProjectController();
 $router->get('/api/projects',           [$projCtrl, 'index']);
-$router->get('/api/projects/{slug}',    [$projCtrl, 'show']);
+$router->get('/api/projects/{slug}',    [$projCtrl, 'show'], [$authOpt]);
 $router->post('/api/projects',          [$projCtrl, 'store'],   [$auth]);
 $router->put('/api/projects/{id}',      [$projCtrl, 'update'],  [$auth]);
 $router->delete('/api/projects/{id}',   [$projCtrl, 'destroy'], [$auth]);
@@ -104,7 +107,7 @@ $router->delete('/api/plots/{id}',                [$plotCtrl, 'destroy'],   [$au
 // ---- Products ------------------------------------------------------------
 $prodCtrl = new ProductController();
 $router->get('/api/products',           [$prodCtrl, 'index']);
-$router->get('/api/products/{slug}',    [$prodCtrl, 'show']);
+$router->get('/api/products/{slug}',    [$prodCtrl, 'show'], [$authOpt]);
 $router->post('/api/products',          [$prodCtrl, 'store'],   [$auth]);
 $router->put('/api/products/{id}',      [$prodCtrl, 'update'],  [$auth]);
 $router->delete('/api/products/{id}',   [$prodCtrl, 'destroy'], [$auth]);
@@ -112,7 +115,7 @@ $router->delete('/api/products/{id}',   [$prodCtrl, 'destroy'], [$auth]);
 // ---- Services ------------------------------------------------------------
 $svcCtrl = new ServiceController();
 $router->get('/api/services',           [$svcCtrl, 'index']);
-$router->get('/api/services/{slug}',    [$svcCtrl, 'show']);
+$router->get('/api/services/{slug}',    [$svcCtrl, 'show'], [$authOpt]);
 $router->post('/api/services',          [$svcCtrl, 'store'],   [$auth]);
 $router->put('/api/services/{id}',      [$svcCtrl, 'update'],  [$auth]);
 $router->delete('/api/services/{id}',   [$svcCtrl, 'destroy'], [$auth]);

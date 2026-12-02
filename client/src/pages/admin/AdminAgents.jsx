@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Search, BadgeCheck, Ban, Plus, Pencil, Trash2 } from "lucide-react";
+import { Search, BadgeCheck, Ban, Plus, Pencil, Trash2, Phone } from "lucide-react";
 import { adminApi } from "../../lib/adminApi";
 import { useAuth } from "../../hooks/useAuth";
 import { useUiStore } from "../../store/useUiStore";
@@ -8,11 +8,14 @@ import Badge from "../../components/common/Badge";
 import Button from "../../components/common/Button";
 import Modal from "../../components/common/Modal";
 import Avatar from "../../components/common/Avatar";
+import ServiceAreasPicker from "../../components/agent/ServiceAreasPicker";
+import { serviceAreasPayload } from "../../lib/serviceAreas";
 import { PageHeader, TableCard, Thead, Th, Tbody, Tr, Td, DataState } from "../../components/admin/ui";
 
 const EMPTY_FORM = {
-  userId: "", email: "", phone: "", name: "", agencyName: "",
-  specialization: "", city: "", bio: "", verified: false, suspended: false,
+  email: "", phone: "", name: "", agencyName: "",
+  specialization: "", bio: "", verified: false, suspended: false,
+  areas: [], areaDistrictId: "", areaDistrict: null,
 };
 
 export default function AdminAgents() {
@@ -80,14 +83,28 @@ export default function AdminAgents() {
   const submit = async () => {
     setSaving(true);
     try {
+      const { areas, areaDistrict } = editor.data;
       const payload = { ...editor.data };
+      // UI-only / read-only keys never go to the API.
+      ["areas", "areaDistrictId", "areaDistrict", "city", "district"].forEach((k) => delete payload[k]);
+      if (editor.mode === "new") {
+        if (!/^[6-9]\d{9}$/.test(payload.phone || "")) {
+          toast("Enter a valid 10-digit mobile number", "danger");
+          return;
+        }
+        // A district picked with no town added counts as the whole district.
+        const toSave = areas?.length
+          ? areas
+          : areaDistrict ? [{ districtId: String(areaDistrict.id), cityId: "" }] : [];
+        if (toSave.length) payload.serviceAreas = serviceAreasPayload(toSave);
+      }
       // Prune blanks (backend treats missing as "don't change" on update).
       Object.keys(payload).forEach((k) => {
         if (payload[k] === "" || payload[k] === null || payload[k] === undefined) delete payload[k];
       });
       if (editor.mode === "new") {
-        await adminApi.createAgent(payload);
-        toast("Channel partner created", "success");
+        const created = await adminApi.createAgent(payload);
+        toast(`Channel Partner ID #${created?.id ?? ""} created — they can sign in with ${payload.phone} + OTP`, "success");
       } else {
         await adminApi.updateAgent(editor.data.id, payload);
         toast("Channel partner updated", "success");
@@ -124,6 +141,7 @@ export default function AdminAgents() {
       <DataState rows={rows} empty={{ title: "No channel partners found" }} error={loadError} onRetry={load}>
         <TableCard>
           <Thead>
+            <Th>ID</Th>
             <Th>Channel Partner</Th>
             <Th>Agency</Th>
             <Th>Listings</Th>
@@ -134,12 +152,19 @@ export default function AdminAgents() {
           <Tbody>
             {rows?.map((a) => (
               <Tr key={a.id}>
+                <Td className="text-xs font-bold text-ink-secondary tabular-nums">#{a.id}</Td>
                 <Td>
                   <div className="flex items-center gap-2.5">
                     <Avatar src={a.avatar} alt={a.name} className="w-8 h-8" />
                     <div>
                       <div className="font-medium">{a.name}</div>
-                      <div className="text-xs text-ink-secondary">{a.email || a.phone || "—"}</div>
+                      {a.phone ? (
+                        <a href={`tel:${a.phone}`} className="inline-flex items-center gap-1 text-xs font-semibold text-admin hover:underline">
+                          <Phone className="w-3 h-3" /> {a.phone}
+                        </a>
+                      ) : (
+                        <div className="text-xs text-ink-secondary">{a.email || "—"}</div>
+                      )}
                     </div>
                   </div>
                 </Td>
@@ -216,42 +241,45 @@ export default function AdminAgents() {
           }
         >
           <form onSubmit={(e) => { e.preventDefault(); submit(); }} className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            {editor.mode === "new" && (
-              <Field label="User email or ID *" full>
-                <input
-                  value={editor.data.email || editor.data.userId}
-                  onChange={(e) => {
-                    const v = e.target.value;
-                    if (/^\d+$/.test(v)) { setField("userId", v); setField("email", ""); }
-                    else { setField("email", v); setField("userId", ""); }
-                  }}
-                  placeholder="user@example.com  or  numeric user ID"
-                  className={inputCls}
-                  required
-                />
-                <p className="mt-1 text-[11px] text-ink-muted">Channel partner profile attaches to an existing user row.</p>
-              </Field>
-            )}
             <Field label="Name *">
               <input value={editor.data.name || ""} onChange={(e) => setField("name", e.target.value)} className={inputCls} required />
             </Field>
             <Field label="Agency name">
               <input value={editor.data.agencyName || ""} onChange={(e) => setField("agencyName", e.target.value)} className={inputCls} />
             </Field>
-            <Field label="Phone">
-              <input value={editor.data.phone || ""} onChange={(e) => setField("phone", e.target.value)} className={inputCls} maxLength={15} />
+            <Field label={editor.mode === "new" ? "Mobile number *" : "Mobile number"}>
+              <input
+                value={editor.data.phone || ""}
+                onChange={(e) => setField("phone", e.target.value.replace(/\D/g, "").slice(0, 10))}
+                className={inputCls}
+                inputMode="numeric"
+                placeholder="10-digit mobile"
+                required={editor.mode === "new"}
+              />
+              {editor.mode === "new" && (
+                <p className="mt-1 text-[11px] text-ink-muted">The partner signs in with this number + OTP. An existing account with this number is upgraded.</p>
+              )}
             </Field>
-            {editor.mode === "edit" && (
-              <Field label="Email">
-                <input type="email" value={editor.data.email || ""} onChange={(e) => setField("email", e.target.value)} className={inputCls} />
-              </Field>
-            )}
+            <Field label="Email">
+              <input type="email" value={editor.data.email || ""} onChange={(e) => setField("email", e.target.value)} className={inputCls} />
+            </Field>
             <Field label="Specialization">
               <input value={editor.data.specialization || ""} onChange={(e) => setField("specialization", e.target.value)} className={inputCls} placeholder="Residential, Commercial…" />
             </Field>
-            <Field label="City">
-              <input value={editor.data.city || ""} onChange={(e) => setField("city", e.target.value)} className={inputCls} />
-            </Field>
+            {editor.mode === "new" ? (
+              <Field label="Service areas" full>
+                <ServiceAreasPicker
+                  areas={editor.data.areas || []}
+                  onChange={(areas) => setField("areas", areas)}
+                  districtId={editor.data.areaDistrictId}
+                  onDistrictChange={(id, district) => setEditor((prev) => ({ ...prev, data: { ...prev.data, areaDistrictId: id, areaDistrict: district } }))}
+                />
+              </Field>
+            ) : (
+              <Field label="Area">
+                <div className="text-sm text-ink-secondary py-2">{[editor.data.city, editor.data.district].filter(Boolean).join(", ") || "—"}</div>
+              </Field>
+            )}
             <Field label="Bio" full>
               <textarea value={editor.data.bio || ""} onChange={(e) => setField("bio", e.target.value)} rows={3} className={inputCls} />
             </Field>

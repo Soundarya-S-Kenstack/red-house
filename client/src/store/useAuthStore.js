@@ -5,12 +5,27 @@ import { useUiStore } from "./useUiStore";
 
 export const useAuthStore = create(
   persist(
-    (set) => ({
+    (set, get) => ({
       user: null,
       accessToken: null,
       isAuthed: false,
       login: (user, accessToken) => set({ user, accessToken, isAuthed: true }),
       setUser: (user) => set((s) => ({ user: { ...(s.user || {}), ...user } })),
+      // Re-read the account from the API. The stored copy is only written at
+      // sign-in, so flags added or changed since (role, hasAgentProfile) went
+      // stale — a registered partner whose copy lacked hasAgentProfile was
+      // sent to channel partner registration on every Post Property.
+      refreshUser: async () => {
+        if (!get().accessToken) return null;
+        try {
+          const fresh = await api.get("/auth/me");
+          if (fresh && typeof fresh === "object" && fresh.id) {
+            set((s) => ({ user: { ...(s.user || {}), ...fresh } }));
+            return fresh;
+          }
+        } catch { /* offline / expired: the api client handles sign-out */ }
+        return null;
+      },
       logout: () => {
         api.post("/auth/logout", undefined, { auth: false }).catch(() => {});
         set({ user: null, accessToken: null, isAuthed: false });

@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams, Link } from "react-router-dom";
-import { Check, X, Star, Trash2, ExternalLink, Search, Pencil, Plus } from "lucide-react";
+import { Check, X, Star, Trash2, ExternalLink, Search, Pencil, Plus, Phone, MessageCircle } from "lucide-react";
 import { adminApi } from "../../lib/adminApi";
 import { useAuth } from "../../hooks/useAuth";
 import { useUiStore } from "../../store/useUiStore";
-import { relativeDate } from "../../lib/format";
+import { listingKindLabel, relativeDate } from "../../lib/format";
 import Modal from "../../components/common/Modal";
 import Button from "../../components/common/Button";
 import { PageHeader, StatusBadge, TableCard, Thead, Th, Tbody, Tr, Td, DataState, Select } from "../../components/admin/ui";
@@ -14,6 +14,8 @@ const KIND_OPTIONS = [
   { value: "", label: "All types" },
   { value: "property", label: "Properties" },
   { value: "project", label: "Projects" },
+  { value: "pg", label: "PG / Hostels" },
+  { value: "jv", label: "Joint Ventures" },
   { value: "product", label: "Products" },
   { value: "service", label: "Services" },
 ];
@@ -35,7 +37,13 @@ const KIND_META = {
   project:  { title: "Projects",   subtitle: "Manage every project listing across the platform." },
   product:  { title: "Products",   subtitle: "Manage every product listing across the platform." },
   service:  { title: "Services",   subtitle: "Manage every service listing across the platform." },
+  pg:       { title: "PG / Hostels", subtitle: "Manage every PG / hostel listing across the platform.", postTo: "/post-pg", postLabel: "New PG / Hostel" },
+  jv:       { title: "Joint Ventures", subtitle: "Manage every joint venture listing across the platform.", postTo: "/post-jv", postLabel: "New Joint Venture" },
 };
+
+// PG / Hostel and Joint Venture are property sub-types: the API filters them
+// as kind=property plus listingType.
+const PROPERTY_SUBTYPES = ["pg", "jv"];
 
 export default function AdminListings({ lockedKind = null }) {
   const [params, setParams] = useSearchParams();
@@ -59,7 +67,10 @@ export default function AdminListings({ lockedKind = null }) {
     setRows(undefined);
     setLoadError(false);
     const q = {};
-    if (kind) q.kind = kind;
+    if (PROPERTY_SUBTYPES.includes(kind)) {
+      q.kind = "property";
+      q.listingType = kind;
+    } else if (kind) q.kind = kind;
     if (status) q.status = status;
     q.limit = 100;
     adminApi.listings(q).then((res) => setRows(res.data ?? []))
@@ -82,7 +93,8 @@ export default function AdminListings({ lockedKind = null }) {
     return rows.filter(
       (r) =>
         r.title?.toLowerCase().includes(term) ||
-        r.ownerName?.toLowerCase().includes(term)
+        r.ownerName?.toLowerCase().includes(term) ||
+        String(r.ownerPhone || "").includes(term)
     );
   }, [rows, search]);
 
@@ -148,9 +160,17 @@ export default function AdminListings({ lockedKind = null }) {
           ? KIND_META[lockedKind]?.subtitle
           : "Feature, unpublish or remove any listing across the platform"}
         actions={lockedKind && has("listings.approve") ? (
-          <Button size="sm" onClick={openNew}>
-            <Plus className="w-4 h-4 mr-1" /> New {KIND_META[lockedKind]?.title?.replace(/s$/, "") || "Listing"}
-          </Button>
+          <div className="flex items-center gap-2">
+            {KIND_META[lockedKind]?.postTo ? (
+              <Link to={KIND_META[lockedKind].postTo} className="btn-primary btn-sm inline-flex items-center">
+                <Plus className="w-4 h-4 mr-1" /> {KIND_META[lockedKind].postLabel}
+              </Link>
+            ) : (
+              <Button size="sm" onClick={openNew}>
+                <Plus className="w-4 h-4 mr-1" /> New {KIND_META[lockedKind]?.title?.replace(/s$/, "") || "Listing"}
+              </Button>
+            )}
+          </div>
         ) : null}
       />
 
@@ -161,7 +181,7 @@ export default function AdminListings({ lockedKind = null }) {
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search title or owner…"
+            placeholder="Search title, owner or mobile…"
             className="w-full pl-9 h-10 rounded-lg border-line focus:border-admin focus:ring-admin text-sm"
           />
         </div>
@@ -196,8 +216,26 @@ export default function AdminListings({ lockedKind = null }) {
                     </Link>
                     {r.featured ? <span className="ml-2 text-[10px] font-bold text-amber-600">★ FEATURED</span> : null}
                   </Td>
-                  <Td className="capitalize text-ink-secondary">{r.kind}</Td>
-                  <Td className="text-ink-secondary">{r.ownerName || `#${r.ownerId}`}</Td>
+                  <Td className="text-ink-secondary whitespace-nowrap">{listingKindLabel(r.kind, r.listingType)}</Td>
+                  <Td className="text-ink-secondary">
+                    <div>{r.ownerName || `#${r.ownerId}`}</div>
+                    {r.ownerPhone && (
+                      <div className="mt-0.5 flex items-center gap-2 whitespace-nowrap">
+                        <a href={`tel:${r.ownerPhone}`} title="Call" className="inline-flex items-center gap-1 text-xs font-semibold text-admin hover:underline">
+                          <Phone className="w-3 h-3" /> {r.ownerPhone}
+                        </a>
+                        <a
+                          href={`https://wa.me/91${String(r.ownerPhone).replace(/\D/g, "").slice(-10)}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title="WhatsApp"
+                          className="inline-flex items-center text-emerald-600 hover:text-emerald-700"
+                        >
+                          <MessageCircle className="w-3.5 h-3.5" />
+                        </a>
+                      </div>
+                    )}
+                  </Td>
                   <Td><StatusBadge value={r.status} /></Td>
                   <Td className="text-ink-secondary whitespace-nowrap">{relativeDate(r.createdAt)}</Td>
                   <Td>

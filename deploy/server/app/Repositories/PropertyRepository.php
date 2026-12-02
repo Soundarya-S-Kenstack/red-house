@@ -9,6 +9,26 @@ class PropertyRepository extends BaseRepository
     protected string $table = 'properties';
     protected bool $softDeletes = true;
 
+    /** @var array<string,bool> */
+    private static array $columnCache = [];
+
+    /**
+     * Whether the properties table has a column yet — lets a write skip a
+     * column a not-yet-migrated DB lacks instead of 500ing the whole post.
+     */
+    public function hasColumn(string $column): bool
+    {
+        if (!array_key_exists($column, self::$columnCache)) {
+            $stmt = $this->db()->prepare(
+                'SELECT COUNT(*) FROM information_schema.COLUMNS
+                  WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = :t AND COLUMN_NAME = :c'
+            );
+            $stmt->execute(['t' => $this->table, 'c' => $column]);
+            self::$columnCache[$column] = (int) $stmt->fetchColumn() > 0;
+        }
+        return self::$columnCache[$column];
+    }
+
     /**
      * Server-side filter + sort + pagination, mirroring the semantics of the
      * frontend's lib/filter.js (applyFilters/applySort) so the same query

@@ -1,0 +1,1 @@
+import{a as e}from"./createLucideIcon-GCs_TYxL.js";import{t}from"./ListPage-Dq1OFHLm.js";var n=e();function r(){return(0,n.jsx)(t,{listingType:`buy`,title:`Buy Properties in Tamil Nadu`,subtitle:`Verified residential listings`})}export{r as default};

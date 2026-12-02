@@ -63,6 +63,29 @@ class AuthController
         Response::success($result, 'OTP sent');
     }
 
+    /**
+     * POST /api/auth/partner-status — is this mobile already a Channel Partner?
+     *
+     * Lets the partner sign-in sheet send a new number straight to the
+     * registration form instead of an OTP that ends in "not a partner".
+     * Partner numbers are already public on their profile pages, so a
+     * yes/no here exposes nothing new; it says nothing about buyer accounts.
+     */
+    public function partnerStatus(Request $request): void
+    {
+        $data = (new Validator())->validate($request->all(), [
+            'phone' => 'required|phone',
+        ]);
+        $user = (new \App\Repositories\UserRepository())->findByPhone($data['phone']);
+        $registered = false;
+        if ($user) {
+            $isAdmin = (int) $user['role_id'] === 1;
+            $profile = (new \App\Repositories\AgentRepository())->findByUserId((int) $user['id']);
+            $registered = $isAdmin || ($profile && empty($profile['suspended']));
+        }
+        Response::success(['registered' => (bool) $registered]);
+    }
+
     public function verifyOtp(Request $request): void
     {
         $data = (new Validator())->validate($request->all(), [

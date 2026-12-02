@@ -6,7 +6,7 @@ import Chip from "../common/Chip";
 import LocationSelects from "./LocationSelects";
 import AmenitiesPicker from "./AmenitiesPicker";
 import ImageUploader from "./ImageUploader";
-import AgentDetailsStep from "./AgentDetailsStep";
+import AgentDetailsStep, { ACCOUNT_PHONE_MISSING } from "./AgentDetailsStep";
 import MapPinPicker from "../common/MapPinPicker";
 import { api, ApiError } from "../../lib/api";
 import { useUiStore } from "../../store/useUiStore";
@@ -138,9 +138,7 @@ export default function SellRentWizard({ mode, onDone, onBack }) {
         break;
       case 3: {
         const a = f.agent;
-        if (!a.name?.trim()) errors.push("Contact name is required");
-        if (!/^[6-9]\d{9}$/.test(a.phone || "")) errors.push("Enter a valid 10-digit Indian mobile number");
-        if (!a.contactConsent) errors.push("Contact consent checkbox must be ticked");
+        if (!/^[6-9]\d{9}$/.test(a.phone || "")) errors.push(ACCOUNT_PHONE_MISSING);
         break;
       }
     }
@@ -221,6 +219,7 @@ export default function SellRentWizard({ mode, onDone, onBack }) {
 
         {/* Content */}
         <div className="p-1 sm:p-6 space-y-6 sm:space-y-8">
+          <AgentDetailsStep value={f.agent} onChange={(v) => set("agent", v)} />
           {step === 0 && (
             <div className="space-y-8">
               <FormBlock icon={Building2} title="Classification & Property Type">
@@ -422,9 +421,6 @@ export default function SellRentWizard({ mode, onDone, onBack }) {
 
           {step === 3 && (
             <div className="space-y-8">
-              <FormBlock icon={User} title="Channel Partner / Contact Details">
-                <AgentDetailsStep value={f.agent} onChange={(v) => set("agent", v)} />
-              </FormBlock>
               <ReviewSummary f={f} mode={mode} priceUnits={priceUnits} isLand={isLand} />
             </div>
           )}

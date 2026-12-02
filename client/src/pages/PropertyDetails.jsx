@@ -18,15 +18,17 @@ import { formatArea, formatCentPrice, formatDimensions, formatINR, formatListing
 import ListingPurposeTag from "../components/property/ListingPurposeTag";
 import { BilingualField, BilingualJoin, BilingualText } from "../components/common/Bilingual";
 import { usePropertyFacing, useAreaUnits } from "../hooks/useMasterData";
-import { FURNISHING_TA, POSSESSION_TA, facingPair, pairFromMaster } from "../lib/bilingual";
+import { FURNISHING_TA, POSSESSION_TA, facingPair, pairFromMaster, tamilOf } from "../lib/bilingual";
 import { useFavoritesStore } from "../store/useFavoritesStore";
 import { useCompareStore } from "../store/useCompareStore";
 import { useUiStore } from "../store/useUiStore";
-import { listingShareText, useShareBundle } from "../lib/listingShare";
+import { listingPageUrl, listingShareText, useShareBundle } from "../lib/listingShare";
 import ShareButton from "../components/common/ShareButton";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
 import { formatLocation, locationsOf } from "../lib/wantedLocations";
 import { cn } from "../lib/cn";
+import { pgLabel, pgTa } from "../lib/pg";
+import { jvLabel, jvTa, jvTermsText, formatLandArea, formatRoadWidth, shareRatio } from "../lib/jv";
 
 const CONTACT_BTN = "group flex w-full items-center justify-center gap-2 rounded-xl bg-brand px-5 py-3 text-sm font-bold text-white shadow-[0_10px_24px_rgba(0,120,219,0.35)] transition hover:bg-brand-dark hover:text-white hover:shadow-[0_12px_28px_rgba(0,120,219,0.45)] active:scale-[0.98]";
 const WHATSAPP_BTN = "group flex w-full items-center justify-center gap-2 rounded-xl border-2 border-[#25D366] bg-white px-5 py-3 text-sm font-bold text-[#128C4A] transition hover:bg-[#25D366] hover:text-white active:scale-[0.98]";
@@ -35,7 +37,7 @@ const WHATSAPP_BTN = "group flex w-full items-center justify-center gap-2 rounde
 const POSSESSION_TONE = { "Ready to Move": "success", "Under Construction": "warning", "Upcoming": "accent" };
 
 // Catalogue page each listing type belongs to, for the "Property" crumb.
-const LISTING_INDEX = { rent: "/rent", project: "/projects", commercial: "/commercial", plot: "/plots" };
+const LISTING_INDEX = { rent: "/rent", pg: "/pg", jv: "/joint-ventures", project: "/projects", commercial: "/commercial", plot: "/plots" };
 
 const AMENITY_PALETTE = [
   { bg: "bg-cyan-50 text-cyan-800 border-cyan-100 hover:bg-cyan-100/60 hover:border-cyan-200 dark:bg-cyan-950/20 dark:text-cyan-300 dark:border-cyan-900/30", iconBg: "bg-cyan-100 text-cyan-700 dark:bg-cyan-900/50 dark:text-cyan-300" },
@@ -183,9 +185,13 @@ export default function PropertyDetails() {
   // The share text, details image and photos are prepared up front so the
   // Share button can share straight from the click (see useShareBundle).
   const shareText = useMemo(() => (p ? listingShareText(p, {
-    amenityNames: amenityGroups.flatMap((g) => g.items.map((a) => a.label)).filter(Boolean),
+    // The share text is Tamil, so master values go in by their Tamil name.
+    amenityNames: amenityGroups.flatMap((g) => g.items.map((a) => tamilOf(a) || a.label)).filter(Boolean),
+    facingTa: p.facing ? facingPair(facingRows, p.facing).ta || undefined : undefined,
+    areaUnitTa: areaUnitPair.ta || undefined,
     contactPhone: contactLinks?.tel?.replace(/^tel:/, ""),
-  }) : ""), [p, amenityGroups, contactLinks]);
+    url: listingPageUrl("property", p.slug),
+  }) : ""), [p, amenityGroups, contactLinks, facingRows, areaUnitPair.ta]);
   const shareFiles = useShareBundle(shareText, p?.images, p?.publicId || p?.slug);
 
   if (p === undefined) {
@@ -228,23 +234,29 @@ export default function PropertyDetails() {
       <Container className="mt-4 grid grid-cols-1 items-start gap-8 xl:grid-cols-[minmax(0,1fr)_360px]">
         <div className="min-w-0 space-y-7">
           <section className="card p-4 sm:p-5">
-            <div className="flex flex-wrap items-center gap-2">
+            {/* Tags wrap on the left; the ID stays pinned top-right so it
+                lines up with the first row of tags at any width. */}
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex min-w-0 flex-wrap items-center gap-2">
               <ListingPurposeTag listing={p} size="lg" />
               {p.rera && <Badge tone="accent" icon={<ShieldCheck className="w-3 h-3" />}>RERA</Badge>}
               {p.verified && <Badge tone="success" icon={<ShieldCheck className="w-3 h-3" />}>Verified</Badge>}
               {p.possessionStatus && (
                 <Badge tone={POSSESSION_TONE[p.possessionStatus] || "warning"}>{p.possessionStatus}</Badge>
               )}
-              <Badge tone="neutral">
-                <BilingualField row={p} field="type" inline />
-              </Badge>
+              {p.type && (
+                <Badge tone="neutral">
+                  <BilingualField row={p} field="type" inline />
+                </Badge>
+              )}
               {p.subcategory && (
                 <Badge tone="neutral">
                   <BilingualField row={p} field="subcategory" inline />
                 </Badge>
               )}
+              </div>
               {p.publicId && (
-                <span className="ml-auto whitespace-nowrap rounded-md border border-brand/30 bg-brand-light px-2.5 py-1 font-mono text-sm font-bold text-brand">
+                <span className="shrink-0 whitespace-nowrap rounded-md border border-brand/30 bg-brand-light px-2 py-0.5 font-mono text-xs font-bold text-brand sm:px-2.5 sm:py-1 sm:text-sm">
                   ID: {p.publicId}
                 </span>
               )}
@@ -335,7 +347,11 @@ export default function PropertyDetails() {
 
           {p.videoUrl && <VideoSection url={p.videoUrl} title={p.title} isProject={isProject} />}
 
-          {isProject ? (
+          {p.listingType === "jv" && p.jv ? (
+            <JvDetails jv={p.jv} />
+          ) : p.listingType === "pg" && p.pg ? (
+            <PgDetails pg={p.pg} />
+          ) : isProject ? (
             <section className="card p-5">
               <h2 className="text-lg font-bold text-ink mb-4">Project Overview</h2>
               <dl className="grid grid-cols-2 gap-4 text-sm sm:grid-cols-3">
@@ -404,6 +420,7 @@ export default function PropertyDetails() {
             </section>
           )}
 
+          {isProject && p.towers?.length > 0 && <TowerDetails towers={p.towers} amenMap={amenMap} />}
 
           {amenityGroups.length > 0 && (
             <section className="card p-5">
@@ -437,7 +454,7 @@ export default function PropertyDetails() {
                             <BilingualText
                               pair={{ en: a.label, ta: a.label_ta || "" }}
                               inline
-                              className="min-w-0 truncate whitespace-nowrap"
+                              className="min-w-0 break-words"
                               taClassName="font-medium"
                             />
                           </li>
@@ -450,7 +467,8 @@ export default function PropertyDetails() {
             </section>
           )}
 
-          {isProject && <PlotMap project={p} canManage={canManagePlots} />}
+          {/* Plot map is for layouts; tower-based apartments list their units above. */}
+          {isProject && !p.towers?.length && <PlotMap project={p} canManage={canManagePlots} />}
 
         
           <section className="card p-5">
@@ -612,6 +630,9 @@ export default function PropertyDetails() {
               <span className="truncate">{displayPrice.amount}</span>
               {displayPrice.suffix && <span className="ml-1 text-sm font-normal text-ink-muted shrink-0">{displayPrice.suffix}</span>}
             </div>
+            {p.listingType === "pg" && p.pg?.availableBeds != null && (
+              <div className="mt-1 text-xs font-semibold text-emerald-700">{p.pg.availableBeds} bed{p.pg.availableBeds === 1 ? "" : "s"} available</div>
+            )}
             {p.listingType === "rent" && p.rentOrLease !== "lease" && p.securityDeposit > 0 && (
               <div className="mt-1 text-xs text-ink-muted">Security deposit: {formatINR(p.securityDeposit)}</div>
             )}
@@ -751,6 +772,136 @@ function VideoSection({ url, title, isProject }) {
         </a>
       )}
     </section>
+  );
+}
+
+const UNIT_LABEL = { "1bhk": "1 BHK", "2bhk": "2 BHK", "3bhk": "3 BHK", "4bhk": "4 BHK", penthouse: "Penthouse" };
+
+/** Apartment project: one card per tower, one row per unit type. */
+function TowerDetails({ towers, amenMap }) {
+  const sqft = (n) => (n ? `${Number(n).toLocaleString("en-IN")} sqft` : "—");
+  return (
+    <section className="card p-5">
+      <h2 className="text-lg font-bold text-ink mb-4">Towers &amp; Units</h2>
+      <div className="space-y-4">
+        {towers.map((t) => (
+          <div key={t.name} className="rounded-xl border border-line">
+            <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-line bg-surface-muted/50 px-4 py-3">
+              <div className="font-bold text-ink">{t.name}</div>
+              {t.totalFloors ? <div className="text-xs text-ink-muted">{t.totalFloors} floors</div> : null}
+            </div>
+            <div className="divide-y divide-line">
+              {(t.units || []).map((u) => (
+                <div key={u.type} className="px-4 py-3">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <div className="font-semibold text-ink">{UNIT_LABEL[u.type] || u.type}</div>
+                    {u.price ? (
+                      <div className="text-base font-extrabold text-ink">
+                        {formatINR(u.price)}
+                        {u.negotiable && <span className="ml-1.5 text-xs font-semibold text-emerald-700">Negotiable</span>}
+                      </div>
+                    ) : null}
+                  </div>
+                  <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs sm:grid-cols-4">
+                    <div><dt className="text-ink-muted">Available</dt><dd className="font-semibold text-emerald-700">{u.available ?? 0}</dd></div>
+                    <div><dt className="text-ink-muted">Sold</dt><dd className="font-semibold text-ink">{u.sold ?? 0}</dd></div>
+                    <div><dt className="text-ink-muted">Carpet area</dt><dd className="font-semibold text-ink">{sqft(u.carpetArea)}</dd></div>
+                    <div><dt className="text-ink-muted">Built-up area</dt><dd className="font-semibold text-ink">{sqft(u.builtUpArea)}</dd></div>
+                    {u.possessionStatus && <div><dt className="text-ink-muted">Possession</dt><dd className="font-semibold text-ink">{u.possessionStatus}</dd></div>}
+                    {u.availableFrom && <div><dt className="text-ink-muted">Available from</dt><dd className="font-semibold text-ink">{new Date(u.availableFrom).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}</dd></div>}
+                    {u.loanAssistance && <div><dt className="text-ink-muted">Loan</dt><dd className="font-semibold text-ink">Assistance available</dd></div>}
+                  </dl>
+                  {u.furniture?.length > 0 && (
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {u.furniture.map((c) => (
+                        <span key={c} className="rounded-full bg-surface-muted px-2.5 py-1 text-xs font-medium text-ink-secondary">
+                          {amenMap[c]?.label || c.replace(/^furn_/, "").replace(/_/g, " ")}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+/** Joint Venture overview: land, project types, JV terms and road access. */
+function JvDetails({ jv }) {
+  const pairs = (kind, values) =>
+    (values || []).length
+      ? <BilingualText pair={{ en: values.map((v) => jvLabel(kind, v)).join(", "), ta: values.map((v) => jvTa(kind, v)).filter(Boolean).join(", ") }} />
+      : null;
+  return (
+    <section className="card p-5">
+      <h2 className="text-lg font-bold text-ink mb-4">Joint Venture Overview</h2>
+      <dl className="grid grid-cols-2 gap-4 text-sm sm:grid-cols-3">
+        <Fact label="Property Type" value={pairs("landType", jv.landType ? [jv.landType] : [])} />
+        <Fact label="Project Type" value={pairs("projectTypes", jv.projectTypes)} />
+        <Fact label="Land Area" value={formatLandArea(jv)} />
+        <Fact label="JV Terms" value={jvTermsText(jv) || null} />
+        <Fact label="Built-up Share (Owner : Developer)" value={shareRatio(jv.ownerBuiltupShare)} />
+        <Fact label="Profit Share (Owner : Developer)" value={shareRatio(jv.ownerProfitShare)} />
+        <Fact label="Road Width" value={formatRoadWidth(jv)} />
+        <Fact label="Landmark" value={jv.landmark} icon={<MapPin className="h-3.5 w-3.5" />} />
+      </dl>
+    </section>
+  );
+}
+
+/** PG / Hostel overview + one row per sharing option. */
+function PgDetails({ pg }) {
+  const pairs = (kind, values) =>
+    (values || []).length
+      ? <BilingualText pair={{ en: values.map((v) => pgLabel(kind, v)).join(", "), ta: values.map((v) => pgTa(kind, v)).filter(Boolean).join(", ") }} />
+      : null;
+  return (
+    <>
+      <section className="card p-5">
+        <h2 className="text-lg font-bold text-ink mb-4">PG / Hostel Overview</h2>
+        <dl className="grid grid-cols-2 gap-4 text-sm sm:grid-cols-3">
+          <Fact label="PG For" value={pairs("pgFor", pg.pgFor)} />
+          <Fact label="Best Suited For" value={pairs("suitedFor", pg.suitedFor)} />
+          <Fact label="Food" value={pg.food?.available ? (pairs("meals", pg.food.meals) || "Provided") : "Not provided"} />
+          <Fact label="Common Access" value={pairs("commonAreas", pg.commonAreas)} />
+          <Fact label="No. of Beds" value={pg.totalBeds ?? null} />
+          <Fact label="Available Beds" value={pg.availableBeds ?? null} />
+        </dl>
+      </section>
+      {pg.sharing?.length > 0 && (
+        <section className="card p-5">
+          <h2 className="text-lg font-bold text-ink mb-4">Sharing Options</h2>
+          <div className="space-y-3">
+            {pg.sharing.map((s) => (
+              <div key={s.type} className="rounded-xl border border-line p-4">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <div className="font-bold text-ink">
+                    <BilingualText pair={{ en: pgLabel("sharing", s.type), ta: pgTa("sharing", s.type) }} />
+                  </div>
+                  <div className="text-right">
+                    <div className="text-lg font-extrabold text-ink">{formatINR(s.rent)}<span className="ml-1 text-xs font-normal text-ink-muted">/mo</span></div>
+                    {s.deposit > 0 && <div className="text-xs text-ink-muted">Deposit: {formatINR(s.deposit)}</div>}
+                  </div>
+                </div>
+                {s.amenities?.length > 0 && (
+                  <div className="mt-3 flex flex-wrap gap-1.5">
+                    {s.amenities.map((a) => (
+                      <span key={a} className="rounded-full bg-surface-muted px-2.5 py-1 text-xs font-medium text-ink-secondary">
+                        {pgLabel("roomAmenities", a)}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+    </>
   );
 }
 

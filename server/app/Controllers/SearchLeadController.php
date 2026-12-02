@@ -102,6 +102,8 @@ class SearchLeadController
         'wanted_buy'        => ['property', 'Wanted (to buy)'],
         'wanted_rent_lease' => ['property', 'Wanted (to rent)'],
         'project'           => ['project', 'New project'],
+        'jv'                => ['property', 'Joint venture'],
+        'pg'                => ['property', 'PG / Hostel'],
         'product'           => ['product', 'Product'],
         'service'           => ['service', 'Service'],
     ];

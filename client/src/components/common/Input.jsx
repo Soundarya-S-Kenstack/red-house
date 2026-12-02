@@ -1,5 +1,6 @@
 import { forwardRef, useId } from "react";
 import { cn } from "../../lib/cn";
+import DatePicker from "./DatePicker";
 
 const Input = forwardRef(function Input(
   { label, error, hint, prefix, suffix, className, wrapperClassName, id, ...rest },
@@ -10,6 +11,26 @@ const Input = forwardRef(function Input(
   // label-click focus and screen-reader association.
   const autoId = useId();
   const iid = id || autoId;
+
+  // Date fields use the custom calendar instead of the browser's native
+  // picker, which looks different on every OS and can't be styled.
+  if (rest.type === "date") {
+    const { value, onChange, name, min, max, disabled, placeholder } = rest;
+    return (
+      <div className={cn("w-full", wrapperClassName)}>
+        {label && <label id={`${iid}-label`} htmlFor={iid} className="mb-1 block text-sm font-medium text-ink">{label}</label>}
+        <DatePicker
+          id={iid} value={value} onChange={onChange} name={name} min={min} max={max}
+          disabled={disabled} placeholder={placeholder} invalid={!!error}
+          aria-labelledby={label ? `${iid}-label ${iid}` : undefined}
+        />
+        {(hint || error) && (
+          <p id={`${iid}-msg`} className={cn("mt-1 text-xs", error ? "text-danger" : "text-ink-muted")}>{error || hint}</p>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className={cn("w-full", wrapperClassName)}>
       {label && <label htmlFor={iid} className="block text-sm font-medium text-ink mb-1">{label}</label>}

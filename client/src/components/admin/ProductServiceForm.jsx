@@ -10,6 +10,7 @@ import {
 } from "../../lib/serviceForm";
 import { adminApi } from "../../lib/adminApi";
 import { useUiStore } from "../../store/useUiStore";
+import { useAccountContact } from "../../hooks/useAccountContact";
 
 /**
  * Super-admin product / service editor. Renders the exact same compact field
@@ -32,6 +33,9 @@ export default function ProductServiceForm({ kind, existing = null, onDone, onCa
     return isService ? seedServiceForm(existing) : seedProductForm(existing);
   });
   const [saving, setSaving] = useState(false);
+  // No contact fields: a new service is reached on the account's number.
+  useAccountContact(isService && !isEdit, ({ phone, email }) =>
+    setF((s) => ({ ...s, contactPhone: s.contactPhone || phone, contactEmail: s.contactEmail || email })));
   const [touched, setTouched] = useState(false);
 
   const submit = async () => {

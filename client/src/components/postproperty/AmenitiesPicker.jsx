@@ -64,14 +64,16 @@ export default function AmenitiesPicker({ selected = [], onChange }) {
                   key={a.code}
                   onClick={() => toggle(a.code)}
                   className={cn(
-                    "flex items-center gap-2 rounded-lg border px-3 py-2 text-sm text-left transition",
+                    "flex items-start gap-2 rounded-lg border px-3 py-2 text-sm text-left transition h-full",
                     active ? "border-blue-600 bg-blue-50 text-blue-900" : "border-slate-200 hover:border-blue-400"
                   )}
                 >
-                  <Icon className="w-4 h-4 shrink-0" />
-                  <span className="min-w-0 truncate">
-                    {a.label}
-                    {tamilOf(a) && <span className="ml-1.5 text-ink-muted" lang="ta">{tamilOf(a)}</span>}
+                  <Icon className="w-4 h-4 shrink-0 mt-0.5" />
+                  {/* Full names, never truncated — English with the Tamil
+                      underneath, wrapping as needed. */}
+                  <span className="min-w-0 break-words leading-snug">
+                    <span className="block font-medium">{a.label}</span>
+                    {tamilOf(a) && <span className="block text-xs text-ink-muted" lang="ta">{tamilOf(a)}</span>}
                   </span>
                 </button>
               );

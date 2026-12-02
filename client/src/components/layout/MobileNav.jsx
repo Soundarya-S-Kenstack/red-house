@@ -20,6 +20,17 @@ export default function MobileNav() {
     <>
       <Drawer open={open} onClose={close} side="left" title={<Logo />}>
         <div className="space-y-7">
+          {/* Looks like a search field but is a link: the full search form,
+              with its tabs and location pickers, lives on /search. */}
+          <Link
+            to="/search"
+            onClick={close}
+            className="flex h-11 items-center gap-2.5 rounded-xl border border-line bg-surface-muted px-3.5 text-sm text-ink-muted transition-colors hover:border-brand hover:bg-white"
+          >
+            <Search className="h-4 w-4 shrink-0 text-brand" />
+            <span>Search properties, projects, PG…</span>
+          </Link>
+
           {/* Grouped by section rather than flattened into one long list, so the
               mobile drawer mirrors the structure of the desktop mega-menus. */}
           {primaryNav.map((group) => (

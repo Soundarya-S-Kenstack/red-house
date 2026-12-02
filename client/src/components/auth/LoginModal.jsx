@@ -1,9 +1,8 @@
 import { useState, useEffect } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
-import { Phone, Sparkles } from "lucide-react";
+import { ArrowRight, BadgeCheck, Lock, Phone, ShieldCheck, Wallet, X } from "lucide-react";
 import Modal from "../common/Modal";
 import Input from "../common/Input";
-import Button from "../common/Button";
 import { useUiStore } from "../../store/useUiStore";
 import { useAuthStore } from "../../store/useAuthStore";
 import { api, ApiError } from "../../lib/api";
@@ -71,6 +70,21 @@ export default function LoginModal() {
     }
     setBusy(true);
     try {
+      // A number that isn't a partner yet goes straight to the registration
+      // form (phone prefilled) — it verifies the OTP there, so there's no
+      // sign-in round trip ending in "not a Channel Partner".
+      if (intent !== "agent-register") {
+        const status = await api
+          .post("/auth/partner-status", { phone }, { auth: false })
+          .catch(() => null); // older API without the endpoint: plain sign-in
+        if (status && status.registered === false) {
+          toast("New Channel Partner — complete your registration", "info");
+          clearLoginIntent();
+          close();
+          navigate(`/become-agent?phone=${phone}`);
+          return;
+        }
+      }
       await api.post("/auth/otp/request", { phone }, { auth: false });
       setOtpSent(true);
       toast("OTP sent to your phone", "info");
@@ -89,12 +103,14 @@ export default function LoginModal() {
       // Someone signing in *in order to* register is a plain `user` by
       // definition — rejecting them here made /become-agent unreachable for
       // every new partner. Only enforce the role when they're not on that path.
-      if (
-        intent !== "agent-register" &&
-        res.user?.role !== "agent" &&
-        res.user?.role !== "super_admin"
-      ) {
-        setError("This account isn't registered as a Channel Partner.");
+      // Not a partner yet — they're verified now, so finish signing in and
+      // open the registration form rather than dead-ending on an error.
+      if (res.user?.role !== "agent" && res.user?.role !== "super_admin") {
+        login(res.user, res.access_token);
+        toast("Complete your Channel Partner registration", "info");
+        close();
+        clearLoginIntent();
+        navigate("/become-agent", { replace: true });
         return;
       }
       finish(res, `Welcome back, ${res.user?.name?.split(" ")[0] || "Partner"}!`);
@@ -105,118 +121,125 @@ export default function LoginModal() {
     }
   };
 
-  return (
-    <Modal open={open} onClose={close} size="lg" fullHeight={false}>
-      <div className="grid md:grid-cols-[280px_1fr] -m-3 sm:-m-5">
-        {/* Compact branded header — the desktop side panel is too tall for a
-            phone, but dropping it entirely left the mobile sheet unbranded and
-            indistinguishable from a generic form. */}
-        <div className="md:hidden relative overflow-hidden px-5 py-4 text-white bg-gradient-to-br from-indigo-700 via-violet-600 to-purple-700">
-          <svg className="pointer-events-none absolute inset-0 h-full w-full opacity-10" viewBox="0 0 400 120" aria-hidden="true">
-            <defs>
-              <pattern id="dots-m" width="24" height="24" patternUnits="userSpaceOnUse">
-                <circle cx="2" cy="2" r="1.2" fill="white" />
-              </pattern>
-            </defs>
-            <rect width="400" height="120" fill="url(#dots-m)" />
-          </svg>
-          <div className="relative flex items-center gap-3">
-            <img src={logo} alt="Red House" className="h-8 w-24 object-contain brightness-0 invert" />
-            <span className="ml-auto inline-flex items-center gap-1 rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-bold">
-              <Sparkles className="h-2.5 w-2.5" /> Partner Portal
-            </span>
-          </div>
-          <p className="relative mt-1.5 text-xs text-white/85">
-            Sign in to access your agent workspace.
-          </p>
-        </div>
+  const BENEFITS = [
+    { Icon: BadgeCheck, text: "15,000+ verified TN listings" },
+    { Icon: ShieldCheck, text: "RERA & KYC verified agents" },
+    { Icon: Wallet, text: "Zero brokerage plans" },
+  ];
 
-        {/* LEFT — Channel Partner brand panel */}
-        <div className="hidden md:flex flex-col justify-between p-8 text-white relative overflow-hidden bg-gradient-to-br from-indigo-700 via-violet-600 to-purple-700">
-          <svg className="pointer-events-none absolute inset-0 w-full h-full opacity-10" viewBox="0 0 400 400">
-            <defs>
-              <pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse">
-                <circle cx="2" cy="2" r="1.2" fill="white" />
-              </pattern>
-            </defs>
-            <rect width="400" height="400" fill="url(#dots)" />
-          </svg>
+  return (
+    <Modal open={open} onClose={close} size="lg" fullHeight={false} bare labelledBy="login-title">
+      <div className="relative grid md:grid-cols-[260px_1fr]">
+        {/* Own close button — the modal runs `bare`, so there's no header bar. */}
+        <button
+          type="button"
+          onClick={close}
+          aria-label="Close"
+          className="absolute right-3 top-3 z-10 flex h-9 w-9 items-center justify-center rounded-full text-white/90 transition hover:bg-white/15 md:text-ink-secondary md:hover:bg-surface-muted"
+        >
+          <X className="h-5 w-5" />
+        </button>
+
+        {/* Brand panel — a compact header on phones, a side panel from md up. */}
+        <div className="relative overflow-hidden bg-brand-gradient px-6 py-5 text-white md:flex md:flex-col md:justify-between md:p-7">
+          <div className="pointer-events-none absolute -right-16 -top-16 h-48 w-48 rounded-full bg-white/10" aria-hidden="true" />
+          <div className="pointer-events-none absolute -bottom-20 -left-10 h-56 w-56 rounded-full bg-sky-400/20" aria-hidden="true" />
+
           <div className="relative">
-            <img src={logo} alt="Red House" className="w-32 h-12 object-contain brightness-0 invert" />
-            <p className="mt-2 text-sm text-white/85 leading-relaxed">
-              Sign in to access your agent workspace.
+            <img src={logo} alt="Red House" className="h-8 w-28 object-contain object-left brightness-0 invert md:h-10 md:w-32" />
+            <h4 className="mt-3 text-base font-bold leading-snug text-white md:mt-6 md:text-xl">Partner Portal</h4>
+            <p className="mt-1 text-xs leading-relaxed text-white/80 md:text-sm">
+              Manage your listings, leads and enquiries in one place.
             </p>
           </div>
-          <div className="relative space-y-2 text-xs text-white/80">
-            <div className="flex items-center gap-2"><span className="w-1.5 h-1.5 rounded-full bg-white" /> 15,000+ verified TN listings</div>
-            <div className="flex items-center gap-2"><span className="w-1.5 h-1.5 rounded-full bg-white" /> RERA & KYC verified agents</div>
-            <div className="flex items-center gap-2"><span className="w-1.5 h-1.5 rounded-full bg-white" /> Zero brokerage plans</div>
-          </div>
+
+          <ul className="relative mt-6 hidden space-y-3 md:block">
+            {BENEFITS.map(({ Icon, text }) => (
+              <li key={text} className="flex items-center gap-3 text-sm text-white/90">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/15 ring-1 ring-white/20">
+                  <Icon className="h-4 w-4" />
+                </span>
+                {text}
+              </li>
+            ))}
+          </ul>
         </div>
 
-        {/* RIGHT — form */}
-        <div className="p-5 sm:p-8">
-          <div className="mb-4 sm:mb-5">
-            {/* Hidden on mobile — the branded header above already carries the
-                Partner Portal badge, so repeating it just costs vertical space. */}
-            <div className="hidden md:inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 text-xs font-bold mb-2">
-              <Sparkles className="w-3 h-3 text-indigo-600" /> Channel Partner Portal
-            </div>
-            <h3 className="text-lg sm:text-xl font-extrabold text-ink">Channel Partner Sign In</h3>
-            <p className="text-sm text-ink-secondary mt-0.5">Sign in with your phone number and OTP.</p>
-          </div>
+        {/* Form */}
+        <div className="flex flex-col p-6 sm:p-8">
+          <span className="inline-flex w-max items-center gap-1.5 rounded-full bg-brand-light px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide text-brand-dark">
+            <span className="h-1.5 w-1.5 rounded-full bg-brand" /> Channel Partner
+          </span>
+          <h3 id="login-title" className="mt-3 text-xl font-extrabold tracking-tight text-ink sm:text-2xl">
+            {otpSent ? "Enter verification code" : "Sign in to your account"}
+          </h3>
+          <p className="mt-1 text-sm text-ink-secondary">
+            {otpSent ? (
+              <>We sent a 6-digit code to <span className="font-semibold text-ink">+91 {phone}</span>.{" "}
+                <button type="button" onClick={() => { setOtpSent(false); setOtp(""); setError(""); }} disabled={busy} className="font-semibold text-brand hover:underline">Change</button>
+              </>
+            ) : "Use your registered mobile number. We'll send you a one-time code."}
+          </p>
 
           {error && (
-            <div className="rounded-lg bg-red-50 border border-red-200 text-danger text-xs font-semibold px-3 py-2 mb-3">
+            <div role="alert" className="mt-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-danger">
               {error}
             </div>
           )}
 
-          <div className="space-y-3">
-            <Input
-              label="Phone number"
-              prefix={<span className="text-sm text-ink-muted font-semibold">+91</span>}
-              value={phone}
-              onChange={(e) => setPhone(e.target.value.replace(/\D/g, "").slice(0, 10))}
-              placeholder="10-digit mobile"
-              disabled={busy || otpSent}
-            />
-            {otpSent && (
-              <Input
-                label="OTP"
-                value={otp}
-                onChange={(e) => setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))}
-                placeholder="Enter 6-digit code"
-                disabled={busy}
-              />
-            )}
+          <form
+            className="mt-5 space-y-4"
+            onSubmit={(e) => { e.preventDefault(); if (otpSent) { if (otp.length === 6) verifyOtp(); } else sendOtp(); }}
+          >
             {!otpSent ? (
-              <Button className="w-full bg-agent hover:bg-agent-dark !text-white border-0" onClick={sendOtp} disabled={busy}>
-                {busy ? "Sending…" : (<><Phone className="w-4 h-4 mr-1.5" /> Send OTP</>)}
-              </Button>
+              <Input
+                label="Mobile number"
+                prefix={<span className="text-sm font-semibold text-ink-muted">+91</span>}
+                value={phone}
+                onChange={(e) => setPhone(e.target.value.replace(/\D/g, "").slice(0, 10))}
+                placeholder="10-digit mobile number"
+                inputMode="numeric"
+                autoComplete="tel-national"
+                disabled={busy}
+                autoFocus
+              />
             ) : (
-              <div className="flex gap-2">
-                <Button variant="outline" onClick={() => { setOtpSent(false); setOtp(""); }} disabled={busy}>Change</Button>
-                <button
-                  onClick={verifyOtp}
-                  disabled={busy || otp.length !== 6}
-                  className="flex-1 h-10 rounded-lg text-white text-sm font-bold transition disabled:opacity-60 bg-agent hover:bg-agent-dark"
-                >
-                  {busy ? "Verifying…" : "Verify & Sign in"}
-                </button>
+              <div>
+                <label htmlFor="login-otp" className="mb-1.5 block text-sm font-semibold text-ink">One-time password</label>
+                <input
+                  id="login-otp"
+                  value={otp}
+                  onChange={(e) => setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                  placeholder="••••••"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  disabled={busy}
+                  autoFocus
+                  className="h-12 w-full rounded-xl border border-line-strong/70 bg-white text-center text-xl font-bold tracking-[0.6em] text-ink outline-none transition placeholder:text-ink-muted/60 focus:border-brand focus:ring-4 focus:ring-brand/15"
+                />
               </div>
             )}
-          </div>
 
-          <div className="mt-5 pt-5 border-t border-line text-center text-sm text-ink-secondary">
-            New Channel Partner?{" "}
-            <button className="font-bold hover:underline text-agent-dark" onClick={() => { clearLoginIntent(); close(); navigate("/become-agent"); }}>
-              Register as Channel Partner
+            <button
+              type="submit"
+              disabled={busy || (otpSent && otp.length !== 6)}
+              className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-brand text-[15px] font-bold text-white shadow-[0_8px_20px_rgba(0,120,219,0.28)] transition hover:bg-brand-dark active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60 disabled:shadow-none"
+            >
+              {otpSent
+                ? (busy ? "Verifying…" : <>Verify &amp; Sign in <ArrowRight className="h-4 w-4" /></>)
+                : (busy ? "Sending…" : <><Phone className="h-4 w-4" /> Send OTP</>)}
             </button>
-          </div>
+          </form>
 
-          <div className="mt-3 text-center text-[11px] text-ink-muted font-medium">
-            Verified channel partners
+          <p className="mt-4 flex items-center justify-center gap-1.5 text-xs text-ink-muted">
+            <Lock className="h-3.5 w-3.5" /> Secured with one-time password verification
+          </p>
+
+          <div className="mt-6 rounded-xl border border-line bg-surface-muted/60 px-4 py-3 text-center text-sm text-ink-secondary">
+            New Channel Partner?{" "}
+            <button type="button" className="font-bold text-brand hover:text-brand-dark hover:underline" onClick={() => { clearLoginIntent(); close(); navigate("/become-agent"); }}>
+              Register now
+            </button>
           </div>
         </div>
       </div>

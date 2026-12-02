@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { Link, useRouteError, isRouteErrorResponse } from "react-router-dom";
 import { RefreshCw, TriangleAlert } from "lucide-react";
 import Container from "./Container";
@@ -18,6 +19,18 @@ export default function RouteError() {
       .test(error?.message || "");
 
   const status = isRouteErrorResponse(error) ? error.status : null;
+
+  // Stale chunks are fixed by a reload, so do it once automatically. The
+  // session flag (per URL) stops a loop if the module is genuinely broken —
+  // the second failure falls through to the manual "Reload page" screen.
+  useEffect(() => {
+    if (!isChunkError) return;
+    const key = "cholan.chunkReload";
+    const here = window.location.href;
+    if (sessionStorage.getItem(key) === here) return;
+    sessionStorage.setItem(key, here);
+    window.location.reload();
+  }, [isChunkError]);
 
   return (
     <Container className="py-20">

@@ -118,6 +118,7 @@ class WhatsAppService
             'rent' => ($l['rentOrLease'] ?? null) === 'lease' ? 'குத்தகை' : 'வாடகை',
             'wanted' => 'தேவை',
             'project' => 'திட்டம்',
+            'jv' => 'கூட்டு முயற்சி (JV)',
             null => null,
             default => 'விற்பனை',
         };
@@ -199,6 +200,20 @@ class WhatsAppService
                 'அனுபவம்' => !empty($l['yearsExperience']) ? "{$l['yearsExperience']} ஆண்டு" : null,
                 'RERA' => $l['rera'] ?? null,
             ];
+        if (!empty($l['jv']) && is_array($l['jv'])) {
+            $jv = $l['jv'];
+            $facts = [
+                'பரப்பளவு' => !empty($jv['landArea'])
+                    ? rtrim(rtrim(number_format((float) $jv['landArea'], 2, '.', ','), '0'), '.') . " {$unit}"
+                    : $area,
+                'சொத்து வகை' => self::JV_TA['land'][$jv['landType'] ?? ''] ?? null,
+                'திட்ட வகை' => implode(', ', array_map(fn ($v) => self::JV_TA['project'][$v] ?? $v, (array) ($jv['projectTypes'] ?? []))),
+                'சாலை அகலம்' => !empty($jv['roadWidth'])
+                    ? rtrim(rtrim(number_format((float) $jv['roadWidth'], 2, '.', ''), '0'), '.') . ' ' . (($jv['roadWidthUnit'] ?? 'ft') === 'm' ? 'மீட்டர்' : 'அடி')
+                    : null,
+                'அடையாளம்' => $jv['landmark'] ?? null,
+            ];
+        }
         $facts = array_filter($facts, static fn ($v) => $v !== null && $v !== '');
         if ($facts) {
             $lines[] = '';
@@ -238,6 +253,28 @@ class WhatsAppService
         return mb_strlen($text) > 1024 ? rtrim(mb_substr($text, 0, 1020)) . '…' : $text;
     }
 
+    /** Joint Venture vocabularies (mirror client/src/lib/jv.js). */
+    private const JV_TA = [
+        'project' => ['apartment' => 'அடுக்குமாடி', 'layout' => 'மனைப்பிரிவு', 'commercial' => 'வணிகம்', 'villa' => 'வில்லா', 'others' => 'மற்றவை'],
+        'land' => ['agriculture' => 'விவசாய நிலம்', 'residential' => 'குடியிருப்பு', 'commercial' => 'வணிகம்', 'industrial' => 'தொழில்துறை', 'others' => 'மற்றவை'],
+    ];
+
+    /** "கட்டிடப் பங்கு 60:40 · லாபப் பங்கு · பேசித் தீர்க்கலாம்" — landowner : developer. */
+    private function jvTermsTa(array $jv): string
+    {
+        $ratio = static fn ($pct) => $pct ? ' ' . rtrim(rtrim(number_format((float) $pct, 2, '.', ''), '0'), '.') . ':' . rtrim(rtrim(number_format(100 - (float) $pct, 2, '.', ''), '0'), '.') : '';
+        $parts = [];
+        foreach ((array) ($jv['terms'] ?? []) as $t) {
+            $parts[] = match ($t) {
+                'builtup_share' => 'கட்டிடப் பங்கு' . $ratio($jv['ownerBuiltupShare'] ?? null),
+                'profit_share' => 'லாபப் பங்கு' . $ratio($jv['ownerProfitShare'] ?? null),
+                'negotiable' => 'பேசித் தீர்க்கலாம்',
+                default => null,
+            };
+        }
+        return implode(' · ', array_filter($parts));
+    }
+
     /** Property categories are a stored enum with no master table. */
     private const CATEGORY_TA = ['residential' => 'குடியிருப்பு', 'commercial' => 'வணிகம்', 'plot' => 'மனை'];
 
@@ -268,6 +305,9 @@ class WhatsAppService
             return $this->inr((int) $min) . ' – ' . $this->inr((int) $max);
         };
         $type = $l['listingType'] ?? null;
+        if ($type === 'jv') {
+            return !empty($l['jv']) ? '*JV விதிமுறைகள்:* ' . $this->jvTermsTa($l['jv']) : null;
+        }
         if ($type === 'wanted') {
             $v = $range($l['budgetMin'] ?? null, $l['budgetMax'] ?? null);
             return $v ? "*பட்ஜெட்:* {$v}" : null;
@@ -466,6 +506,7 @@ class WhatsAppService
         ];
         $label = match (true) {
             ($listing['listingType'] ?? null) === 'wanted' => 'Requirement (Wanted)',
+            ($listing['listingType'] ?? null) === 'jv' => 'Joint Venture',
             $kind === 'property' && ($listing['listingType'] ?? null) === 'rent' => 'Rental Property',
             default => ucfirst($kind),
         };

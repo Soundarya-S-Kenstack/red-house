@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Core\ApiException;
+use App\Core\ListingVisibility;
 use App\Core\Database;
 use App\Helpers\Str;
 use App\Repositories\AgentRepository;
@@ -52,10 +53,11 @@ class ProjectService
         return array_map([$this, 'mapRow'], $rows);
     }
 
-    public function detail(string $slug): array
+    public function detail(string $slug, ?int $viewerId = null, ?string $viewerRole = null): array
     {
         $row = $this->projects->findBySlugWithRelations($slug);
-        if (!$row) {
+        // Unpublished listings: owner and Super Admin only (see ListingVisibility).
+        if (!$row || !ListingVisibility::canView($row, $viewerId, $viewerRole)) {
             throw new ApiException('Project not found', 404);
         }
         $this->projects->update((int) $row['id'], ['views_count' => (int) $row['views_count'] + 1]);
@@ -74,13 +76,24 @@ class ProjectService
         $bhk = array_values(array_unique(array_map('intval', $data['bhk'] ?? [])));
         sort($bhk);
 
+        // Apartment tower breakdown — when given, it is the source of truth
+        // for the project's bhk / price / area / unit figures.
+        $towers = isset($data['towers']) ? $this->normalizeTowers($data['towers']) : null;
+        if ($towers) {
+            $summary = $this->summarizeTowers($towers);
+            $bhk = $summary['bhk'];
+            foreach (['priceMin', 'priceMax', 'areaMin', 'areaMax', 'totalUnits', 'availableUnits'] as $k) {
+                $data[$k] = $summary[$k];
+            }
+        }
+
         $agent = $this->agents->findByUserId($userId);
         $slug = $this->uniqueSlug(Str::slugify(($data['title'] ?? 'project') . '-' . ($data['locality'] ?? $city['name'])));
 
         // Listing, amenities, images, per-site plots and the claimed public ID
         // commit together — a bad plot row (e.g. a duplicate site number) used
         // to leave a half-created project behind and burn its ID.
-        Database::transaction(function () use ($userId, $data, $agent, $slug, $projectTypeId, $bhk, $district, $city, $area) {
+        Database::transaction(function () use ($userId, $data, $agent, $slug, $projectTypeId, $bhk, $district, $city, $area, $towers) {
             $insert = [
                 'uuid' => Str::uuid4(),
                 'public_id' => $this->publicIds->next(),
@@ -136,6 +149,11 @@ class ProjectService
                 $insert['unit_price'] = $unitPrice;
                 $insert['price_unit'] = $priceUnit;
             }
+            // Only written when given, so other project posts keep working on
+            // a DB that hasn't had schema_v30 yet.
+            if ($towers) {
+                $insert['towers_json'] = json_encode($towers, JSON_UNESCAPED_UNICODE);
+            }
             $projectId = $this->projects->insert($insert);
 
             if (!empty($data['amenities'])) {
@@ -170,7 +188,7 @@ class ProjectService
             // ever enter a rate/total price per site — so derive the project's
             // displayed price range from whatever plots were just saved, unless
             // the caller explicitly set one (e.g. a direct admin edit).
-            if (!isset($data['priceMin']) && !isset($data['priceMax'])) {
+            if (!$towers && !isset($data['priceMin']) && !isset($data['priceMax'])) {
                 (new PlotService())->syncProjectPriceRange($projectId);
             }
         });
@@ -197,6 +215,18 @@ class ProjectService
         }
 
         $updates = [];
+        if (array_key_exists('towers', $data)) {
+            $towers = $this->normalizeTowers($data['towers']);
+            $updates['towers_json'] = $towers ? json_encode($towers, JSON_UNESCAPED_UNICODE) : null;
+            if ($towers) {
+                $summary = $this->summarizeTowers($towers);
+                $updates['bhk_min'] = $summary['bhk'][0] ?? null;
+                $updates['bhk_max'] = $summary['bhk'] ? $summary['bhk'][count($summary['bhk']) - 1] : null;
+                foreach (['priceMin', 'priceMax', 'areaMin', 'areaMax', 'totalUnits', 'availableUnits'] as $k) {
+                    $data[$k] = $summary[$k];
+                }
+            }
+        }
         $simpleFields = [
             'title' => 'title', 'builder' => 'builder_name', 'description' => 'description',
             'priceMin' => 'price_min', 'priceMax' => 'price_max', 'pricePerSqft' => 'price_per_sqft',
@@ -290,6 +320,112 @@ class ProjectService
             throw new ApiException('Choose a unit for the unit price', 422);
         }
         return [(float) $amount, $unit];
+    }
+
+    /** Unit types an apartment tower can list, in display order. */
+    private const UNIT_TYPES = ['1bhk' => 1, '2bhk' => 2, '3bhk' => 3, '4bhk' => 4, 'penthouse' => null];
+
+    /**
+     * Cleans the apartment tower breakdown posted by the apartment form:
+     *   [{ name, totalFloors, units: [{ type, available, sold, carpetArea,
+     *      builtUpArea, price, negotiable, furniture[], loanAssistance,
+     *      possessionStatus, availableFrom }] }]
+     * Unknown keys are dropped; unit types outside UNIT_TYPES are rejected.
+     */
+    private function normalizeTowers(mixed $towers): array
+    {
+        if ($towers === null || $towers === '' || $towers === []) {
+            return [];
+        }
+        if (!is_array($towers)) {
+            throw new ApiException('Towers must be a list', 422);
+        }
+        $int = static fn($v) => ($v === null || $v === '') ? null : max(0, (int) $v);
+        $out = [];
+        foreach (array_values($towers) as $i => $t) {
+            if (!is_array($t)) {
+                continue;
+            }
+            $label = 'Tower ' . ($i + 1);
+            $name = trim((string) ($t['name'] ?? ''));
+            if ($name === '') {
+                throw new ApiException("$label: tower name is required", 422);
+            }
+            $units = [];
+            $seen = [];
+            foreach ((array) ($t['units'] ?? []) as $u) {
+                if (!is_array($u)) {
+                    continue;
+                }
+                $type = (string) ($u['type'] ?? '');
+                if (!array_key_exists($type, self::UNIT_TYPES)) {
+                    throw new ApiException("$name: unknown unit type '$type'", 422);
+                }
+                if (isset($seen[$type])) {
+                    throw new ApiException("$name: unit type $type is listed twice", 422);
+                }
+                $seen[$type] = true;
+                $furniture = array_values(array_filter(array_map(
+                    fn($c) => preg_match('/^[a-z0-9_\-]{1,60}$/', (string) $c) ? (string) $c : null,
+                    (array) ($u['furniture'] ?? [])
+                )));
+                $units[] = [
+                    'type' => $type,
+                    'available' => $int($u['available'] ?? null),
+                    'sold' => $int($u['sold'] ?? null),
+                    'carpetArea' => $int($u['carpetArea'] ?? null),
+                    'builtUpArea' => $int($u['builtUpArea'] ?? null),
+                    'price' => $int($u['price'] ?? null),
+                    'negotiable' => !empty($u['negotiable']),
+                    'furniture' => $furniture,
+                    'loanAssistance' => !empty($u['loanAssistance']),
+                    'possessionStatus' => $this->normalizePossessionStatus($u['possessionStatus'] ?? null),
+                    'availableFrom' => $this->normalizeDate($u['availableFrom'] ?? null, "$name $type available-from date"),
+                ];
+            }
+            $order = array_flip(array_keys(self::UNIT_TYPES));
+            usort($units, fn($a, $b) => $order[$a['type']] <=> $order[$b['type']]);
+            $out[] = [
+                'name' => mb_substr($name, 0, 80),
+                'totalFloors' => $int($t['totalFloors'] ?? null),
+                'units' => $units,
+            ];
+        }
+        return $out;
+    }
+
+    /** Project-level bhk / price / area / unit figures derived from towers. */
+    private function summarizeTowers(array $towers): array
+    {
+        $bhk = $prices = $areas = [];
+        $total = $available = 0;
+        foreach ($towers as $t) {
+            foreach ($t['units'] as $u) {
+                if (self::UNIT_TYPES[$u['type']] !== null) {
+                    $bhk[] = self::UNIT_TYPES[$u['type']];
+                }
+                if ($u['price']) {
+                    $prices[] = $u['price'];
+                }
+                $area = $u['builtUpArea'] ?: $u['carpetArea'];
+                if ($area) {
+                    $areas[] = $area;
+                }
+                $available += (int) $u['available'];
+                $total += (int) $u['available'] + (int) $u['sold'];
+            }
+        }
+        $bhk = array_values(array_unique($bhk));
+        sort($bhk);
+        return [
+            'bhk' => $bhk,
+            'priceMin' => $prices ? min($prices) : null,
+            'priceMax' => $prices ? max($prices) : null,
+            'areaMin' => $areas ? min($areas) : null,
+            'areaMax' => $areas ? max($areas) : null,
+            'totalUnits' => $total ?: null,
+            'availableUnits' => $total ? $available : null,
+        ];
     }
 
     /** A project / layout is Ready to Move, Under Construction or Upcoming. */
@@ -394,6 +530,7 @@ class ProjectService
             'totalLandArea' => $row['total_land_area'] !== null ? (int) $row['total_land_area'] : null,
             'totalUnits' => $row['total_units'] !== null ? (int) $row['total_units'] : null,
             'availableUnits' => $row['available_units'] !== null ? (int) $row['available_units'] : null,
+            'towers' => !empty($row['towers_json']) ? (json_decode((string) $row['towers_json'], true) ?: []) : [],
             'possessionStatus' => $row['possession_status'],
             'possession' => $row['possession_date'],
             'rera' => $row['rera_number'],

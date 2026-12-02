@@ -61,14 +61,18 @@ class PropertyController
 
     public function show(Request $request): array
     {
-        return $this->service->detail((string) $request->param('slug'));
+        return $this->service->detail(
+            (string) $request->param('slug'),
+            $request->userId ? (int) $request->userId : null,
+            $request->userRole ?: null
+        );
     }
 
     public function store(Request $request): array
     {
         $input = Validator::assertPhones($request->all());
         $data = (new Validator())->validate($input, [
-            'listingType' => 'required|in:buy,rent,wanted,commercial,plot',
+            'listingType' => 'required|in:buy,rent,wanted,commercial,plot,pg,jv',
             'category' => 'in:residential,commercial,plot',
             'wantedFor' => 'in:buy,rent_lease',
             'title' => 'max:200',
