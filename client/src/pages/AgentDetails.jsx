@@ -15,7 +15,8 @@ import Modal from "../components/common/Modal";
 import Dropdown from "../components/common/Dropdown";
 import { ProfileQrPanel } from "../components/agent/AgentProfileQr";
 import { agentProfileUrl } from "../lib/agentProfile";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { api } from "../lib/api";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
 import { applyFilters, applySort } from "../lib/filter";
 import { cn } from "../lib/cn";
@@ -46,6 +47,47 @@ const uniqueSorted = (vals) => [...new Set(vals.filter(Boolean))].sort((a, b) =>
 
 export default function AgentDetails() {
   const { id } = useParams();
+  const [advertisements, setAdvertisements] = useState([]);
+
+useEffect(() => {
+  let cancelled = false;
+
+  const loadAdvertisements = async () => {
+    try {
+      const response = await api.get(`/agents/${id}/advertisements`);
+
+      console.log("PUBLIC PROFILE ADS RESPONSE:", response);
+
+      const ads = Array.isArray(response)
+        ? response
+        : Array.isArray(response?.data?.data)
+          ? response.data.data
+          : Array.isArray(response?.data)
+            ? response.data
+            : [];
+
+      if (!cancelled) {
+        setAdvertisements(ads);
+      }
+    } catch (error) {
+      console.error(
+        "Failed to load profile advertisements:",
+        error.response?.data || error
+      );
+
+      if (!cancelled) {
+        setAdvertisements([]);
+      }
+    }
+  };
+
+  if (id) loadAdvertisements();
+
+  return () => {
+    cancelled = true;
+  };
+}, [id]);
+
   const agent = useAgent(id);
   useDocumentTitle(agent === null ? "Channel Partner Not Found" : agent?.name);
   const props = useAllProperties();
@@ -190,6 +232,58 @@ export default function AgentDetails() {
         <p className="text-sm text-ink-secondary mb-4 text-center">Scan to open {agent.name}&apos;s Red House profile.</p>
         <ProfileQrPanel agent={agent} showLinkActions={false} />
       </Modal>
+     
+{/* CHANNEL PARTNER ADVERTISEMENTS */}
+{advertisements.length > 0 && (
+  <section className="mt-8 w-full">
+    <h2 className="text-xl font-bold mb-4">
+      Advertisements
+    </h2>
+
+    <div className="flex flex-col gap-5 w-full">
+      {advertisements.map((ad) => (
+        <article
+          key={ad.id}
+          className="w-full overflow-hidden rounded-2xl border border-line bg-white shadow-sm"
+        >
+          {ad.link_url ? (
+            <a
+              href={ad.link_url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="block w-full"
+            >
+              <img
+                src={ad.image_url}
+                alt={ad.title}
+                className="block w-full h-auto object-contain"
+              />
+            </a>
+          ) : (
+            <img
+              src={ad.image_url}
+              alt={ad.title}
+              className="block w-full h-auto object-contain"
+            />
+          )}
+
+          <div className="p-4">
+            <h3 className="font-bold text-lg">
+              {ad.title}
+            </h3>
+
+            {ad.content && (
+              <p className="mt-1 text-sm text-ink-secondary">
+                {ad.content}
+              </p>
+            )}
+          </div>
+        </article>
+      ))}
+    </div>
+  </section>
+)}
+
       {/* FILTERS */}
       {everything.length > 0 && (
         <div className="card p-4 mt-8 space-y-3">

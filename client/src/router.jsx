@@ -59,6 +59,8 @@ const AgentCompass   = lazy(() => import("./pages/agent/AgentCompass"));
 const AgentOfferings = lazy(() => import("./pages/agent/AgentOfferings"));
 const AgentQr        = lazy(() => import("./pages/agent/AgentQr"));
 
+const AgentAdvertisements = lazy(() => import("./pages/agent/AgentAdvertisements"));
+
 const AdminLogin = lazy(() => import("./pages/admin/AdminLogin"));
 const AdminDashboard = lazy(() => import("./pages/admin/AdminDashboard"));
 const AdminListings = lazy(() => import("./pages/admin/AdminListings"));
@@ -135,6 +137,7 @@ export const router = createBrowserRouter([
       { path: "offerings", handle: { title: "Partner Home" }, element: wrap(AgentOfferings) },
       { path: "qr", handle: { title: "My QR Code" }, element: wrap(AgentQr) },
       { path: "listings", handle: { title: "My Listings" }, element: wrap(AgentListings) },
+      { path: "advertisements", handle: { title: "My Advertisements" }, element: wrap(AgentAdvertisements) },
       { path: "listings/properties", handle: { title: "My Properties" }, element: wrap(AgentListings, { lockedKind: "property" }) },
       { path: "listings/projects", handle: { title: "My Projects" }, element: wrap(AgentListings, { lockedKind: "project" }) },
       { path: "listings/pg", handle: { title: "My PG / Hostels" }, element: wrap(AgentListings, { lockedKind: "pg" }) },

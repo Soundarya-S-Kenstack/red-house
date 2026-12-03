@@ -9,10 +9,20 @@ class CorsMiddleware
 {
     public function __invoke(Request $request): void
     {
-        $allowed = array_map('trim', explode(',', (string) Env::get('CORS_ALLOWED_ORIGINS', '')));
+        $allowed = array_filter(array_map(
+            'trim',
+            explode(',', (string) Env::get('CORS_ALLOWED_ORIGINS', ''))
+        ));
+
         $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
 
-        if ($origin !== '' && (in_array($origin, $allowed, true) || $this->isLocalDevOrigin($origin))) {
+        $isAllowed = $origin !== ''
+            && (
+                in_array($origin, $allowed, true)
+                || $this->isLocalDevOrigin($origin)
+            );
+
+        if ($isAllowed) {
             header("Access-Control-Allow-Origin: $origin");
             header('Access-Control-Allow-Credentials: true');
             header('Vary: Origin');
@@ -28,24 +38,26 @@ class CorsMiddleware
         }
     }
 
-    /**
-     * Outside production, also accept loopback and private-LAN origins on any
-     * port. `vite --host` prints a Network URL (e.g. http://192.168.1.14:5173)
-     * and browsers may resolve localhost to http://[::1]:5173 — neither was in
-     * the fixed allowlist, so every API call was CORS-blocked and pages loaded
-     * with no data at all.
-     */
     private function isLocalDevOrigin(string $origin): bool
     {
         if (Env::get('APP_ENV', 'production') === 'production') {
             return false;
         }
+
         $host = trim((string) parse_url($origin, PHP_URL_HOST), '[]');
+
         if ($host === 'localhost' || $host === '::1') {
             return true;
         }
+
         return filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) !== false
-            && (str_starts_with($host, '127.')
-                || filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE) === false);
+            && (
+                str_starts_with($host, '127.')
+                || filter_var(
+                    $host,
+                    FILTER_VALIDATE_IP,
+                    FILTER_FLAG_NO_PRIV_RANGE
+                ) === false
+            );
     }
 }
