@@ -1,5 +1,5 @@
 import { Link, useParams } from "react-router-dom";
-import { Mail, MapPin, MessageCircle, Phone, QrCode, Search, SlidersHorizontal, Star, X } from "lucide-react";
+import { Mail, MapPin, MessageCircle, Phone, QrCode, Search, SlidersHorizontal, Star, X} from "lucide-react";
 import Container from "../components/common/Container";
 import Button from "../components/common/Button";
 import EmptyState from "../components/common/EmptyState";
@@ -20,6 +20,7 @@ import { api } from "../lib/api";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
 import { applyFilters, applySort } from "../lib/filter";
 import { cn } from "../lib/cn";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 
 const ownedBy = (rows, agentId) => rows.filter((r) => String(r.agentId) === String(agentId));
 
@@ -45,9 +46,138 @@ const SORTS = [
 const EMPTY_FILTERS = { kind: "", type: "", q: "", district: "", city: "", sort: "newest" };
 const uniqueSorted = (vals) => [...new Set(vals.filter(Boolean))].sort((a, b) => a.localeCompare(b));
 
+function AdvertisementSlideshow({ ad }) {
+  const images = Array.isArray(ad.images) && ad.images.length > 0
+    ? ad.images
+        .map((image) =>
+          typeof image === "string"
+            ? image
+            : image.image_url || image.image_path || image.url || ""
+        )
+        .filter(Boolean)
+    : Array.isArray(ad.image_urls) && ad.image_urls.length > 0
+      ? ad.image_urls.filter(Boolean)
+      : ad.image_url
+        ? [ad.image_url]
+        : [];
+
+  const [activeIndex, setActiveIndex] = useState(0);
+
+  const imageKey = images.join("|");
+
+  useEffect(() => {
+    setActiveIndex(0);
+  }, [imageKey]);
+
+  useEffect(() => {
+    if (images.length <= 1) return;
+
+    const interval = setInterval(() => {
+      setActiveIndex((previous) => (previous + 1) % images.length);
+    }, 4000);
+
+    return () => clearInterval(interval);
+  }, [images.length, imageKey]);
+
+  const previousImage = () => {
+    setActiveIndex((previous) =>
+      (previous - 1 + images.length) % images.length
+    );
+  };
+
+  const nextImage = () => {
+    setActiveIndex((previous) =>
+      (previous + 1) % images.length
+    );
+  };
+
+  if (images.length === 0) return null;
+
+  const currentImage = (
+    <img
+      src={images[activeIndex]}
+      alt={`${ad.title} - Image ${activeIndex + 1}`}
+      className="block w-full h-auto max-h-[550px] object-contain"
+    />
+  );
+
+  return (
+    <div className="relative w-full overflow-hidden bg-gray-50">
+      {ad.link_url ? (
+        <a
+          href={ad.link_url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="block w-full"
+        >
+          {currentImage}
+        </a>
+      ) : (
+        currentImage
+      )}
+
+      {images.length > 1 && (
+        <>
+          {/* Previous button */}
+          <button
+            type="button"
+            onClick={previousImage}
+            aria-label="Previous advertisement image"
+            className="absolute left-3 top-1/2 -translate-y-1/2 
+                       flex items-center justify-center
+                       w-10 h-10 rounded-full bg-black/50
+                       text-white hover:bg-black/75 transition"
+          >
+            <ChevronLeft size={24} />
+          </button>
+
+          {/* Next button */}
+          <button
+            type="button"
+            onClick={nextImage}
+            aria-label="Next advertisement image"
+            className="absolute right-3 top-1/2 -translate-y-1/2
+                       flex items-center justify-center
+                       w-10 h-10 rounded-full bg-black/50
+                       text-white hover:bg-black/75 transition"
+          >
+            <ChevronRight size={24} />
+          </button>
+
+          {/* Image counter */}
+          <div className="absolute bottom-3 right-3 rounded-full
+                          bg-black/60 px-3 py-1 text-xs font-medium
+                          text-white">
+            {activeIndex + 1} / {images.length}
+          </div>
+
+          {/* Navigation dots */}
+          <div className="absolute bottom-3 left-1/2
+                          -translate-x-1/2 flex items-center gap-2">
+            {images.map((_, index) => (
+              <button
+                key={index}
+                type="button"
+                onClick={() => setActiveIndex(index)}
+                aria-label={`Show image ${index + 1}`}
+                className={`h-2.5 rounded-full transition-all ${
+                  activeIndex === index
+                    ? "w-6 bg-white"
+                    : "w-2.5 bg-white/60 hover:bg-white"
+                }`}
+              />
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
 export default function AgentDetails() {
   const { id } = useParams();
   const [advertisements, setAdvertisements] = useState([]);
+
 
 useEffect(() => {
   let cancelled = false;
@@ -65,6 +195,26 @@ useEffect(() => {
           : Array.isArray(response?.data)
             ? response.data
             : [];
+
+      console.log(
+        "ADVERTISEMENT IMAGE COUNTS:",
+        ads.map((ad) => ({
+          id: ad.id,
+          title: ad.title,
+          imageCount: ad.images?.length ?? 0,
+          images: ad.images,
+          image_urls: ad.image_urls,
+        }))
+      );
+
+      console.log(
+        "ADVERTISEMENT 13 FULL RESPONSE:",
+        JSON.stringify(
+          ads.find((ad) => Number(ad.id) === 13),
+          null,
+          2
+        )
+      );
 
       if (!cancelled) {
         setAdvertisements(ads);
@@ -87,6 +237,7 @@ useEffect(() => {
     cancelled = true;
   };
 }, [id]);
+
 
   const agent = useAgent(id);
   useDocumentTitle(agent === null ? "Channel Partner Not Found" : agent?.name);
@@ -246,26 +397,7 @@ useEffect(() => {
           key={ad.id}
           className="w-full overflow-hidden rounded-2xl border border-line bg-white shadow-sm"
         >
-          {ad.link_url ? (
-            <a
-              href={ad.link_url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="block w-full"
-            >
-              <img
-                src={ad.image_url}
-                alt={ad.title}
-                className="block w-full h-auto object-contain"
-              />
-            </a>
-          ) : (
-            <img
-              src={ad.image_url}
-              alt={ad.title}
-              className="block w-full h-auto object-contain"
-            />
-          )}
+          <AdvertisementSlideshow ad={ad} />
 
           <div className="p-4">
             <h3 className="font-bold text-lg">
