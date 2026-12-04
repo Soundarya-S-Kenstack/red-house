@@ -45,20 +45,27 @@ class AdvertisementController
     }
 
     /** Public: active advertisements for a Channel Partner profile. */
-    public function publicForAgent(Request $request): array
-    {
-        $agentId = (int) $request->param('id');
+    /** Public: active advertisements for a Channel Partner profile. */
+public function publicForAgent(Request $request): array
+{
+    $agentId = (int) $request->param('id');
 
-        $agent = $this->agents->find($agentId);
+    $agent = $this->agents->find($agentId);
 
-        if (!$agent || !empty($agent['deleted_at']) || !empty($agent['suspended'])) {
-            throw new ApiException('Agent not found', 404);
-        }
-
-        return [
-            'data' => $this->repo->activeForAgent($agentId),
-        ];
+    if (!$agent || !empty($agent['deleted_at']) || !empty($agent['suspended'])) {
+        throw new ApiException('Agent not found', 404);
     }
+
+    $advertisements = $this->repo->activeForAgent($agentId);
+
+    error_log(
+        'PUBLIC AGENT ADS: ' . json_encode($advertisements)
+    );
+
+    return [
+        'data' => $advertisements,
+    ];
+}
 
     /** Agent: list only the logged-in agent's advertisements. */
     public function agentIndex(Request $request): array
@@ -70,45 +77,92 @@ class AdvertisementController
         ];
     }
 
-    /** Agent: create an advertisement. */
-    public function agentStore(Request $request): array
-    {
-        $agent = $this->getCurrentAgent($request);
-        $data = $this->validatedAgentAd($request, true);
+    
+/** Agent: create an advertisement with multiple banner images. */
+public function agentStore(Request $request): array
+{
+    $agent = $this->getCurrentAgent($request);
 
-        $data['agent_id'] = (int) $agent['id'];
-        $data['placement'] = 'agent_profile';
-        $data['created_by'] = (int) $request->userId;
+    $data = $this->validatedAgentAd($request, true);
 
-        $id = $this->repo->insert($data);
+    // Extract multiple image URLs before inserting advertisement data.
+    $imageUrls = $data['image_urls'] ?? [];
 
-        return [
-            'data' => $this->repo->find($id),
-        ];
+    // Remove image_urls because it is stored in a separate table.
+    unset($data['image_urls']);
+
+    // Keep the first image in the existing image_url column
+    // for backward compatibility.
+    if (!empty($imageUrls)) {
+        $data['image_url'] = $imageUrls[0];
     }
 
-    /** Agent: update only their own advertisement. */
-    public function agentUpdate(Request $request): array
-    {
-        $agent = $this->getCurrentAgent($request);
-        $id = (int) $request->param('id');
+    $data['agent_id'] = (int) $agent['id'];
+    $data['placement'] = 'agent_profile';
+    $data['created_by'] = (int) $request->userId;
 
-        if (!$this->repo->findForAgent($id, (int) $agent['id'])) {
-            throw new ApiException('Advertisement not found', 404);
-        }
+    // Insert the advertisement.
+    $id = $this->repo->insert($data);
 
-        $data = $this->validatedAgentAd($request, false);
-
-        unset($data['agent_id'], $data['placement'], $data['created_by']);
-
-        if ($data) {
-            $this->repo->update($id, $data);
-        }
-
-        return [
-            'data' => $this->repo->findForAgent($id, (int) $agent['id']),
-        ];
+    // Save all banner images in advertisement_images.
+    if (!empty($imageUrls)) {
+        $this->repo->syncImages($id, $imageUrls);
     }
+
+    // Return advertisement with its images.
+    return [
+        'data' => $this->repo->findForAgent(
+            $id,
+            (int) $agent['id']
+        ),
+    ];
+}
+
+/** Agent: update only their own advertisement and banner images. */
+public function agentUpdate(Request $request): array
+{
+    $agent = $this->getCurrentAgent($request);
+    $agentId = (int) $agent['id'];
+    $id = (int) $request->param('id');
+
+    // Verify advertisement ownership.
+    if (!$this->repo->findForAgent($id, $agentId)) {
+        throw new ApiException('Advertisement not found', 404);
+    }
+
+    $data = $this->validatedAgentAd($request, false);
+
+    // Extract image URLs before updating advertisement data.
+    // Null means the request did not include image changes.
+    $imageUrls = $data['image_urls'] ?? null;
+
+    // Do not send image_urls to the advertisements table.
+    unset($data['image_urls']);
+
+    // Protect ownership and system-managed fields.
+    unset(
+        $data['agent_id'],
+        $data['placement'],
+        $data['created_by']
+    );
+
+    // Update advertisement details.
+    if (!empty($data)) {
+        $this->repo->update($id, $data);
+    }
+
+    // Replace banner images only when image_urls was supplied.
+    // This preserves existing images when editing other fields.
+    if ($imageUrls !== null) {
+        $this->repo->syncImages($id, $imageUrls);
+    }
+
+    // Return updated advertisement with all banner images.
+    return [
+        'data' => $this->repo->findForAgent($id, $agentId),
+    ];
+}
+
 
     /** Agent: delete only their own advertisement. */
     public function agentDestroy(Request $request): array
@@ -194,14 +248,16 @@ class AdvertisementController
         return $agent;
     }
 
-    /** Validate agent advertisement input. */
-    private function validatedAgentAd(Request $request, bool $isCreate): array
+    
+/** Validate agent advertisement input. */
+private function validatedAgentAd(Request $request, bool $isCreate): array
 {
     $all = $request->all();
 
+    // Validate advertisement text fields.
+    // Image fields are validated separately to support multiple images.
     $rules = [
         'title' => 'required|max:200',
-        'image_url' => 'required|max:500',
         'content' => 'max:5000',
     ];
 
@@ -209,10 +265,103 @@ class AdvertisementController
 
     $data = [
         'title' => trim((string) ($input['title'] ?? '')),
-        'image_url' => trim((string) ($input['image_url'] ?? '')),
     ];
 
-    // Destination URL removed. Only content is supported.
+    /*
+     * Handle advertisement images.
+     *
+     * Supports:
+     * 1. image_urls: multiple image URLs.
+     * 2. image_url: legacy single image URL.
+     *
+     * When image_urls is supplied, it takes priority over image_url.
+     */
+
+    $imageUrlsProvided = array_key_exists('image_urls', $all);
+    $singleImageProvided = array_key_exists('image_url', $all);
+
+    if ($imageUrlsProvided) {
+        // Multiple image URLs must be supplied as an array.
+        if (!is_array($all['image_urls'])) {
+            throw new ApiException(
+                'Advertisement images must be provided as an array.',
+                422
+            );
+        }
+
+        $imageUrls = [];
+
+        foreach ($all['image_urls'] as $imageUrl) {
+            if (!is_string($imageUrl)) {
+                throw new ApiException(
+                    'Invalid advertisement image URL.',
+                    422
+                );
+            }
+
+            $imageUrl = trim($imageUrl);
+
+            if ($imageUrl === '') {
+                throw new ApiException(
+                    'Advertisement image URL cannot be empty.',
+                    422
+                );
+            }
+
+            if (strlen($imageUrl) > 500) {
+                throw new ApiException(
+                    'Advertisement image URL cannot exceed 500 characters.',
+                    422
+                );
+            }
+
+            $imageUrls[] = $imageUrl;
+        }
+
+        if (empty($imageUrls)) {
+            throw new ApiException(
+                'Please upload at least one advertisement image.',
+                422
+            );
+        }
+
+        $data['image_urls'] = array_values($imageUrls);
+        $data['image_url'] = $imageUrls[0];
+
+    } elseif ($singleImageProvided) {
+        // Backward compatibility with the existing single-image frontend.
+        $imageUrl = trim((string) $all['image_url']);
+
+        if ($imageUrl === '') {
+            throw new ApiException(
+                'Please upload at least one advertisement image.',
+                422
+            );
+        }
+
+        if (strlen($imageUrl) > 500) {
+            throw new ApiException(
+                'Advertisement image URL cannot exceed 500 characters.',
+                422
+            );
+        }
+
+        // Convert the single image into the multiple-image format.
+        $data['image_urls'] = [$imageUrl];
+        $data['image_url'] = $imageUrl;
+
+    } elseif ($isCreate) {
+        // Creating an advertisement requires at least one image.
+        throw new ApiException(
+            'Please upload at least one advertisement image.',
+            422
+        );
+    }
+
+    /*
+     * Handle advertisement content.
+     */
+
     $field = 'content';
     $value = $input[$field] ?? $all[$field] ?? null;
 
@@ -222,47 +371,94 @@ class AdvertisementController
         $data[$field] = null;
     }
 
+    /*
+     * Handle active/inactive status.
+     */
+
     if (
         array_key_exists('is_active', $all) ||
         array_key_exists('isActive', $all)
     ) {
         $value = $all['is_active'] ?? $all['isActive'];
-        $data['is_active'] = filter_var($value, FILTER_VALIDATE_BOOLEAN) ? 1 : 0;
+
+        $data['is_active'] = filter_var(
+            $value,
+            FILTER_VALIDATE_BOOLEAN
+        ) ? 1 : 0;
+
     } elseif ($isCreate) {
         $data['is_active'] = 1;
     }
 
-    foreach (['start_date' => 'startDate', 'end_date' => 'endDate'] as $snake => $camel) {
-        if (array_key_exists($snake, $all) || array_key_exists($camel, $all)) {
+    /*
+     * Handle advertisement validity dates.
+     */
+
+    foreach (
+        [
+            'start_date' => 'startDate',
+            'end_date' => 'endDate',
+        ] as $snake => $camel
+    ) {
+        if (
+            array_key_exists($snake, $all) ||
+            array_key_exists($camel, $all)
+        ) {
             $raw = array_key_exists($snake, $all)
                 ? $all[$snake]
                 : $all[$camel];
 
-            $data[$snake] = ($raw === '' || $raw === null) ? null : $raw;
+            $data[$snake] = (
+                $raw === '' || $raw === null
+            ) ? null : $raw;
+
         } elseif ($isCreate) {
             $data[$snake] = null;
         }
     }
 
+    /*
+     * Validate date formats.
+     */
+
     $start = $data['start_date'] ?? null;
     $end = $data['end_date'] ?? null;
 
-    foreach (['start_date' => $start, 'end_date' => $end] as $field => $date) {
+    foreach (
+        [
+            'start_date' => $start,
+            'end_date' => $end,
+        ] as $field => $date
+    ) {
         if ($date !== null) {
-            $parsed = \DateTime::createFromFormat('!Y-m-d', (string) $date);
+            $parsed = \DateTime::createFromFormat(
+                '!Y-m-d',
+                (string) $date
+            );
 
-            if (!$parsed || $parsed->format('Y-m-d') !== $date) {
-                throw new ApiException("Invalid {$field}; use YYYY-MM-DD", 422);
+            if (
+                !$parsed ||
+                $parsed->format('Y-m-d') !== $date
+            ) {
+                throw new ApiException(
+                    "Invalid {$field}; use YYYY-MM-DD",
+                    422
+                );
             }
         }
     }
 
+    // End date cannot be earlier than start date.
     if ($start && $end && $end < $start) {
-        throw new ApiException('End date cannot be earlier than start date', 422);
+        throw new ApiException(
+            'End date cannot be earlier than start date',
+            422
+        );
     }
 
     return $data;
 }
+
     /** Existing Super Admin validation. */
 private function validated(Request $request, bool $isCreate): array
 {
