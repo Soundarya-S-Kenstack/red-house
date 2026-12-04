@@ -1,6 +1,6 @@
 import {
   PlusCircle, Globe, List, QrCode, Calculator, Compass,
-  LayoutDashboard, Settings,
+  LayoutDashboard, Settings, Megaphone,
 } from "lucide-react";
 
 /**
@@ -24,6 +24,7 @@ const PARTNER_MENU = [
   { key: "compass",   to: "/agent/compass",         label: "Compass",   ta: "திசைகாட்டி", icon: Compass,         tone: "text-rose-600 bg-rose-50" },
   { key: "dashboard", to: "/agent/report",          label: "Dashboard", ta: "டாஷ்போர்டு", icon: LayoutDashboard, tone: "text-sky-600 bg-sky-50" },
   { key: "settings",  to: "/agent/settings",        label: "Setting",   ta: "அமைப்புகள்", icon: Settings,        tone: "text-slate-700 bg-slate-100" },
+  { key: "advertisements", to: "/agent/advertisements", label: "Advertisements", ta: "விளம்பரங்கள்", icon: Megaphone, tone: "text-orange-600 bg-orange-50" },
 ];
 
 /** The menu with "Website" pointing at the partner's public profile page. */

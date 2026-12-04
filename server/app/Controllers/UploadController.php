@@ -67,6 +67,21 @@ class UploadController
         ], 'jpg')];
     }
 
+    public function advertisementImage(Request $request): array
+{
+    return ['url' => $this->handle(
+        $request,
+        'advertisements',
+        self::ALLOWED_IMAGE_MIME,
+        self::MAX_IMAGE_BYTES,
+        [
+            'image/png' => 'png',
+            'image/webp' => 'webp',
+        ],
+        'jpg'
+    )];
+}
+
     private function handle(Request $request, string $folder, array $allowedMime, int $maxBytes, array $extMap, string $defaultExt, string $field = 'image'): string
     {
         $files = $request->files();
