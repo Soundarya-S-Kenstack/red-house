@@ -103,18 +103,7 @@ function AdvertisementSlideshow({ ad }) {
 
   return (
     <div className="relative w-full overflow-hidden bg-gray-50">
-      {ad.link_url ? (
-        <a
-          href={ad.link_url}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="block w-full"
-        >
-          {currentImage}
-        </a>
-      ) : (
-        currentImage
-      )}
+      {currentImage}
 
       {images.length > 1 && (
         <>

@@ -46,31 +46,107 @@ class SearchLeadRepository extends BaseRepository
     }
 
     /**
-     * Every channel partner whose service areas cover a search — and only
-     * those. A town search reaches partners who serve that town or the whole
-     * district it sits in; a district-only search reaches every partner
-     * serving anywhere in that district. Holding a listing in the area no
-     * longer qualifies a partner: the lead goes to whoever chose to serve it.
+     * What each search tab matches: [listing table, extra condition on it].
+     * Sale properties include the legacy commercial / plot types. A Wanted
+     * post with no wanted_for (older rows) matches both Wanted searches.
+     */
+    private const LISTING_FILTERS = [
+        'sell'              => ['properties', "l.listing_type IN ('buy','commercial','plot')"],
+        'rent'              => ['properties', "l.listing_type = 'rent'"],
+        'wanted_buy'        => ['properties', "l.listing_type = 'wanted' AND (l.wanted_for IS NULL OR l.wanted_for = 'buy')"],
+        'wanted_rent_lease' => ['properties', "l.listing_type = 'wanted' AND (l.wanted_for IS NULL OR l.wanted_for = 'rent_lease')"],
+        'wanted'            => ['properties', "l.listing_type = 'wanted'"],
+        'jv'                => ['properties', "l.listing_type = 'jv'"],
+        'pg'                => ['properties', "l.listing_type = 'pg'"],
+        'project'           => ['projects', null],
+        'service'           => ['services', null],
+        'product'           => ['products', null],
+    ];
+
+    /**
+     * Channel partners who have posted an active listing matching one of
+     * $kinds (keys of LISTING_FILTERS) in the searched place, and only those:
+     * a town search matches listings in that town, a district-only search
+     * listings anywhere in the district (a locality search matches through
+     * its town). Service areas play no part: the lead goes to whoever
+     * already lists that kind of listing there.
      *
      * Matches on ids from resolveLocation(), never on names: area and city
      * names repeat across Tamil Nadu (12 "Anna Nagar"s, 6 "Arani"s), so a
-     * name match sent a Madurai lead to Chennai partners. A locality search
-     * matches through its city, since service areas stop at town level.
+     * name match sent a Madurai lead to Chennai partners.
+     *
+     * Each row carries the partner's latest matching property / project in
+     * the place (sample_listing_id / sample_project_id) so the lead can be
+     * filed on their Enquiries page; null when none matched.
      *
      * @param array{district_id:?int,city_id:?int,area_id:?int} $loc
+     * @param array<int, string> $kinds
      */
-    public function nearbyAgents(array $loc, int $limit = 200): array
+    public function nearbyAgents(array $loc, array $kinds, int $limit = 200): array
     {
         $cityId = (int) ($loc['city_id'] ?? 0);
         $districtId = (int) ($loc['district_id'] ?? 0);
-        if ($cityId > 0 && $districtId <= 0) {
-            $stmt = $this->db()->prepare('SELECT district_id FROM cities WHERE id = :c');
-            $stmt->execute(['c' => $cityId]);
-            $districtId = (int) $stmt->fetchColumn();
-        }
         if ($cityId <= 0 && $districtId <= 0) return [];
+        [$col, $val] = $cityId > 0 ? ['city_id', $cityId] : ['district_id', $districtId];
 
-        return array_slice($this->agentsServingArea($cityId, $districtId), 0, $limit);
+        // The extra conditions of the searched kinds, per listing table.
+        // wanted_for arrived with a later migration; without it, Wanted
+        // searches match every Wanted post.
+        $hasWantedFor = (bool) $this->db()->query("SHOW COLUMNS FROM properties LIKE 'wanted_for'")->fetch();
+        $byTable = [];
+        foreach ($kinds as $kind) {
+            if (!isset(self::LISTING_FILTERS[$kind])) continue;
+            if (!$hasWantedFor && str_starts_with($kind, 'wanted')) $kind = 'wanted';
+            [$table, $cond] = self::LISTING_FILTERS[$kind];
+            $byTable[$table][] = $cond ?? '1 = 1';
+        }
+        if (!$byTable) return [];
+
+        $live = "l.deleted_at IS NULL AND l.status = 'active'
+                 AND (l.expires_at IS NULL OR l.expires_at > NOW())";
+        $match = static fn (array $conds): string => '((' . implode(') OR (', array_unique($conds)) . '))';
+
+        $params = [];
+        $posted = [];
+        foreach ($byTable as $table => $conds) {
+            $posted[] = "SELECT l.agent_id FROM $table l
+                          WHERE l.agent_id IS NOT NULL AND l.$col = :loc_$table AND $live AND " . $match($conds);
+            $params["loc_$table"] = $val;
+        }
+        // Latest matching property / project of the partner in this place.
+        $sample = function (string $table, string $alias) use ($byTable, $col, $val, $live, $match, &$params): string {
+            if (!isset($byTable[$table])) return "NULL AS $alias";
+            $params["s_$table"] = $val;
+            return "(SELECT MAX(l.id) FROM $table l
+                      WHERE l.agent_id = a.id AND l.$col = :s_$table AND $live AND " . $match($byTable[$table]) . ") AS $alias";
+        };
+        $sampleProperty = $sample('properties', 'sample_listing_id');
+        $sampleProject = $sample('projects', 'sample_project_id');
+
+        $sql = "
+            SELECT a.id      AS agent_id,
+                   a.agency_name,
+                   u.id      AS user_id,
+                   u.name    AS agent_name,
+                   u.phone   AS phone,
+                   a.district_id,
+                   a.city_id,
+                   $sampleProperty,
+                   $sampleProject
+              FROM agents a
+              JOIN users  u ON u.id = a.user_id
+                           AND u.deleted_at IS NULL
+                           AND u.status = 'active'
+                           AND u.phone IS NOT NULL AND u.phone <> ''
+             WHERE a.deleted_at IS NULL
+               AND a.suspended = 0
+               AND a.id IN (" . implode(' UNION ', $posted) . ")
+          ORDER BY a.id
+             LIMIT " . max(1, $limit);
+
+        $stmt = $this->db()->prepare($sql);
+        $stmt->execute($params);
+        return $stmt->fetchAll();
     }
 
     /**
@@ -121,72 +197,6 @@ class SearchLeadRepository extends BaseRepository
         }
 
         return ['district_id' => $districtId, 'city_id' => $cityId, 'area_id' => $areaId];
-    }
-
-    /**
-     * Partners serving this town (or, with no town, this district). Their
-     * sample listing is their latest active property (or project) anywhere —
-     * null when they have none — so the lead can still be filed under their
-     * Leads page.
-     */
-    private function agentsServingArea(int $cityId, int $districtId): array
-    {
-        // Service areas (schema_v29): a town area covers that town, a
-        // whole-district area (city_id NULL) covers every town in it.
-        if ((new AgentServiceAreaRepository())->exists()) {
-            if ($cityId > 0) {
-                $areaMatch = "EXISTS (SELECT 1 FROM agent_service_areas s
-                                       WHERE s.agent_id = a.id
-                                         AND (s.city_id = :city
-                                           OR (s.city_id IS NULL AND s.district_id = :district)))";
-                $params = ['city' => $cityId, 'district' => $districtId];
-            } else {
-                $areaMatch = "EXISTS (SELECT 1 FROM agent_service_areas s
-                                       WHERE s.agent_id = a.id AND s.district_id = :district)";
-                $params = ['district' => $districtId];
-            }
-        } elseif ($cityId > 0) {
-            // Before schema_v29: the partner's registered town, or their
-            // district when they registered without a town.
-            $areaMatch = "(a.city_id = :city OR (a.city_id IS NULL AND a.district_id = :district))";
-            $params = ['city' => $cityId, 'district' => $districtId];
-        } else {
-            $areaMatch = "a.district_id = :district";
-            $params = ['district' => $districtId];
-        }
-
-        $sql = "
-            SELECT a.id                 AS agent_id,
-                   a.agency_name,
-                   u.id                 AS user_id,
-                   u.name               AS agent_name,
-                   u.phone              AS phone,
-                   a.district_id,
-                   a.city_id,
-                   (SELECT MAX(p.id) FROM properties p
-                     WHERE p.agent_id = a.id
-                       AND p.deleted_at IS NULL
-                       AND p.status = 'active'
-                       AND (p.expires_at IS NULL OR p.expires_at > NOW())) AS sample_listing_id,
-                   (SELECT MAX(pj.id) FROM projects pj
-                     WHERE pj.agent_id = a.id
-                       AND pj.deleted_at IS NULL
-                       AND pj.status = 'active'
-                       AND (pj.expires_at IS NULL OR pj.expires_at > NOW())) AS sample_project_id
-              FROM agents a
-              JOIN users  u       ON u.id = a.user_id
-                                  AND u.deleted_at IS NULL
-                                  AND u.status = 'active'
-                                  AND u.phone IS NOT NULL AND u.phone <> ''
-             WHERE a.deleted_at IS NULL
-               AND a.suspended = 0
-               AND $areaMatch
-          ORDER BY a.id
-        ";
-
-        $stmt = $this->db()->prepare($sql);
-        $stmt->execute($params);
-        return $stmt->fetchAll();
     }
 
     /**

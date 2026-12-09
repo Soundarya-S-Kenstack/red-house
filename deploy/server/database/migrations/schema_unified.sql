@@ -59,10 +59,10 @@ DROP TABLE IF EXISTS `advertisements`;
 /*!40101 SET character_set_client = utf8 */;
 CREATE TABLE `advertisements` (
   `id` int(10) unsigned NOT NULL AUTO_INCREMENT,
-  `placement` enum('hero_popup','below_search') NOT NULL,
+  `agent_id` int(10) unsigned DEFAULT NULL,
+  `placement` enum('hero_popup','below_search','agent_profile') NOT NULL,
   `title` varchar(200) DEFAULT NULL,
   `image_url` varchar(500) DEFAULT NULL,
-  `link_url` varchar(500) DEFAULT NULL,
   `content` text DEFAULT NULL,
   `is_active` tinyint(1) NOT NULL DEFAULT 1,
   `start_date` date DEFAULT NULL,
@@ -71,7 +71,21 @@ CREATE TABLE `advertisements` (
   `created_at` datetime NOT NULL DEFAULT current_timestamp(),
   `updated_at` datetime NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
   PRIMARY KEY (`id`),
-  KEY `idx_ads_placement` (`placement`,`is_active`)
+  KEY `idx_ads_placement` (`placement`,`is_active`),
+  KEY `idx_ads_agent` (`agent_id`,`placement`,`is_active`),
+  CONSTRAINT `fk_ads_agent` FOREIGN KEY (`agent_id`) REFERENCES `agents` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+DROP TABLE IF EXISTS `advertisement_images`;
+CREATE TABLE `advertisement_images` (
+  `id` int(10) unsigned NOT NULL AUTO_INCREMENT,
+  `advertisement_id` int(10) unsigned NOT NULL,
+  `image_path` varchar(500) NOT NULL,
+  `display_order` int(10) unsigned DEFAULT 0,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  KEY `idx_advertisement_id` (`advertisement_id`),
+  CONSTRAINT `fk_advertisement_images_advertisement` FOREIGN KEY (`advertisement_id`) REFERENCES `advertisements` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `agents`;

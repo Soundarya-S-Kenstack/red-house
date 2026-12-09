@@ -16,3 +16,7 @@ server/storage/backups/*
 !server/storage/**/.gitkeep
 
 server/vendor/
+
+# Uploads at the site root (public_html/uploads) — live data, never deployed.
+uploads/**
+!uploads/.htaccess

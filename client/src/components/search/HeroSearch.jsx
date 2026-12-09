@@ -1,11 +1,12 @@
 import { useCallback, useMemo, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { SlidersHorizontal } from "lucide-react";
 import SearchTabs from "./SearchTabs";
 import PhoneCaptureModal from "./PhoneCaptureModal";
 import { CategoryDropdown, CatalogCategoryPicker, CategoryTypePicker, HeroLocationPicker } from "./SearchPickers";
 import { usePropertyTypes } from "../../hooks/useMasterData";
 import { emptyLoc } from "../../lib/searchMeta";
+import { useUiStore } from "../../store/useUiStore";
 
 const tabRoutes = {
   buy: "/buy", rent: "/rent", wanted: "/buy",
@@ -49,7 +50,7 @@ const WANTED_FOR_OPTIONS = [
 
 /**
  * The home page's inline search. Covers the everyday search (type, location)
- * right on the hero; "More filters" opens /search, the dedicated page with
+ * right on the hero; "More filters" opens the search popup (SearchModal) with
  * budget, bedrooms, construction status and posted-by.
  */
 export default function HeroSearch() {
@@ -161,7 +162,8 @@ export default function HeroSearch() {
     });
   }, [nav]);
 
-  const moreFilters = `/search?tab=${tab}`;
+  const openSearch = useUiStore((s) => s.openSearch);
+  const moreFilters = () => openSearch(tab);
 
   return (
     <>
@@ -241,12 +243,13 @@ export default function HeroSearch() {
         >
           Search Properties
         </button>
-        <Link
-          to={moreFilters}
+        <button
+          type="button"
+          onClick={moreFilters}
           className="flex w-full items-center justify-center gap-2 py-1 text-sm font-semibold text-brand"
         >
           <SlidersHorizontal className="h-4 w-4" /> More filters
-        </Link>
+        </button>
       </div>
 
       {/* ── Desktop layout ── */}
@@ -301,14 +304,15 @@ export default function HeroSearch() {
           />
 
           <div className="flex shrink-0 items-center gap-2">
-            <Link
-              to={moreFilters}
+            <button
+              type="button"
+              onClick={moreFilters}
               title="Budget, bedrooms, construction status and more"
               className="flex h-[46px] items-center gap-2 rounded-xl border border-line px-4 text-sm font-semibold text-ink-secondary transition hover:border-brand/40 hover:text-brand"
             >
               <SlidersHorizontal className="h-4 w-4" />
               <span className="hidden lg:inline">More filters</span>
-            </Link>
+            </button>
             <button
               className="flex h-[46px] items-center rounded-xl bg-brand px-7 text-sm font-bold text-white transition hover:bg-brand-dark active:scale-[0.98]"
               onClick={() => submit()}

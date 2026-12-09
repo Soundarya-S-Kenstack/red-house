@@ -13,3 +13,6 @@ export const CATEGORY_META = {
 
 /** An empty District → City → Locality selection. */
 export const emptyLoc = { districtId: "", district: "", cityId: "", city: "", areaId: "", locality: "" };
+
+/** Tab values the search popup accepts (?tab= on /search). */
+export const SEARCH_TABS = ["buy", "rent", "wanted", "project", "jv", "pg", "product", "service"];

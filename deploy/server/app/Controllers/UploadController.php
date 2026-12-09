@@ -3,14 +3,14 @@
 namespace App\Controllers;
 
 use App\Core\ApiException;
-use App\Core\Env;
 use App\Core\Logger;
 use App\Core\Request;
+use App\Core\Uploads;
 use App\Helpers\Str;
 
 /**
  * Handles Property/Project image and video uploads. Files are validated
- * (mime + size) and stored under public/uploads/{properties|projects} so
+ * (mime + size) and stored under the uploads folder (App\Core\Uploads) so
  * Apache/Nginx can serve them directly as static files. No GD/Imagick
  * extension is available in this environment, so compression/thumbnailing
  * is a documented follow-up rather than implemented here — see README
@@ -67,6 +67,21 @@ class UploadController
         ], 'jpg')];
     }
 
+    public function advertisementImage(Request $request): array
+{
+    return ['url' => $this->handle(
+        $request,
+        'advertisements',
+        self::ALLOWED_IMAGE_MIME,
+        self::MAX_IMAGE_BYTES,
+        [
+            'image/png' => 'png',
+            'image/webp' => 'webp',
+        ],
+        'jpg'
+    )];
+}
+
     private function handle(Request $request, string $folder, array $allowedMime, int $maxBytes, array $extMap, string $defaultExt, string $field = 'image'): string
     {
         $files = $request->files();
@@ -95,7 +110,7 @@ class UploadController
 
         $ext = $extMap[$mime] ?? $defaultExt;
 
-        $dir = dirname(__DIR__, 2) . "/public/uploads/$folder";
+        $dir = Uploads::dir($folder);
         // A missing folder is created on first use (public/uploads/services was
         // never committed, so a fresh server had no such directory). When the
         // web server user can't create or write it, say so in the log instead
@@ -117,7 +132,6 @@ class UploadController
             throw new ApiException('Failed to store uploaded file', 500);
         }
 
-        $baseUrl = rtrim((string) Env::get('APP_URL', ''), '/');
-        return "$baseUrl/uploads/$folder/$filename";
+        return Uploads::url($folder, $filename);
     }
 }

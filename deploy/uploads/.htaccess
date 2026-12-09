@@ -1,0 +1,6 @@
+# Uploaded photos, videos and partner documents only. Nothing in here may run
+# as a script, and the folder is never listed.
+Options -Indexes
+<FilesMatch "\.(php\d?|phtml|phar|pl|py|cgi|sh)$">
+  Require all denied
+</FilesMatch>

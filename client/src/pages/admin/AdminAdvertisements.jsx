@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Plus, Pencil, Trash2, Eye, EyeOff, ExternalLink, Upload, X } from "lucide-react";
+import { Plus, Pencil, Trash2, Eye, EyeOff, Upload, X } from "lucide-react";
 import { adminApi } from "../../lib/adminApi";
 import { api, ApiError } from "../../lib/api";
 import { useUiStore } from "../../store/useUiStore";
@@ -14,7 +14,6 @@ const EMPTY = {
   placement: "hero_popup",
   title: "",
   image_url: "",
-  link_url: "",
   content: "",
   is_active: true,
   start_date: "",
@@ -109,7 +108,6 @@ export default function AdminAdvertisements() {
           <Thead>
             <Th>Placement</Th>
             <Th>Title</Th>
-            <Th>Link</Th>
             <Th>Window</Th>
             <Th>Status</Th>
             <Th className="text-right">Actions</Th>
@@ -125,11 +123,6 @@ export default function AdminAdvertisements() {
                 <Td>
                   <div className="font-medium">{a.title || "—"}</div>
                   {a.content && <div className="text-xs text-ink-muted line-clamp-1 max-w-sm">{a.content}</div>}
-                </Td>
-                <Td>
-                  {a.link_url
-                    ? <a href={a.link_url} target="_blank" rel="noopener noreferrer" className="text-brand hover:underline text-xs inline-flex items-center gap-1">Open <ExternalLink className="w-3 h-3" /></a>
-                    : <span className="text-xs text-ink-muted">—</span>}
                 </Td>
                 <Td className="text-xs text-ink-secondary">
                   {a.start_date || "—"} → {a.end_date || "—"}
@@ -198,9 +191,6 @@ export default function AdminAdvertisements() {
             </Field>
             <Field label="Advertisement image" full>
               <AdImageUpload value={editor.data.image_url || ""} onChange={(v) => setField("image_url", v)} />
-            </Field>
-            <Field label="Link URL" full>
-              <input value={editor.data.link_url || ""} onChange={(e) => setField("link_url", e.target.value)} maxLength={500} className={inputCls} placeholder="https://…" />
             </Field>
             <Field label="Content / description" full>
               <textarea value={editor.data.content || ""} onChange={(e) => setField("content", e.target.value)} rows={3} className={inputCls} />

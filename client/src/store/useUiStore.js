@@ -31,6 +31,14 @@ export const useUiStore = create((set) => ({
   closeMobileNav: () => set({ mobileNavOpen: false }),
   // Channel Partner "Posting": the listing-type chooser opens as a modal over
   // the partner panel (AgentShell mounts it) instead of leaving for /post-property.
+  // Site-wide search popup (SearchModal, mounted in App). Opened from the
+  // hero's "More filters", the bottom tab bar and the mobile drawer; /search
+  // links open it too.
+  searchOpen: false,
+  searchTab: "buy",
+  searchQuery: "",
+  openSearch: (tab = "buy", query = "") => set({ searchOpen: true, searchTab: tab || "buy", searchQuery: query || "" }),
+  closeSearch: () => set({ searchOpen: false }),
   agentPostOpen: false,
   openAgentPost: () => set({ agentPostOpen: true }),
   closeAgentPost: () => set({ agentPostOpen: false }),

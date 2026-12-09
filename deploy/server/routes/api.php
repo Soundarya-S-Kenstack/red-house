@@ -228,13 +228,54 @@ $router->post('/api/uploads/service-image',  [$upCtrl, 'serviceImage'],  [$auth]
 $router->post('/api/uploads/property-video', [$upCtrl, 'propertyVideo'], [$auth]);
 $router->post('/api/uploads/hero-image',     [$upCtrl, 'heroImage'],     [$auth, $adminOnly]);
 
-// ---- Advertisements (public read + admin CRUD) --------------------------
+$router->post(
+    '/api/uploads/advertisement-image',
+    [$upCtrl, 'advertisementImage'],
+    [$auth, $agentOrUp]
+);
+// ---- Advertisements (public + agent + admin) ----------------------------
 $adCtrl = new AdvertisementController();
-$router->get('/api/advertisements',              [$adCtrl, 'index']);
-$router->get('/api/admin/advertisements',        [$adCtrl, 'adminIndex'], [$auth, $adminOnly]);
-$router->post('/api/admin/advertisements',       [$adCtrl, 'store'],      [$auth, $adminOnly]);
-$router->put('/api/admin/advertisements/{id}',   [$adCtrl, 'update'],     [$auth, $adminOnly]);
-$router->delete('/api/admin/advertisements/{id}',[$adCtrl, 'destroy'],    [$auth, $adminOnly]);
+
+// Existing public advertisements (homepage)
+$router->get('/api/advertisements', [$adCtrl, 'index']);
+
+// Public advertisements displayed on a Channel Partner profile
+$router->get(
+    '/api/agents/{id}/advertisements',
+    [$adCtrl, 'publicForAgent']
+);
+
+// Agent advertisement management
+$router->get(
+    '/api/agent/advertisements',
+    [$adCtrl, 'agentIndex'],
+    [$auth, $agentOrUp]
+);
+
+$router->post(
+    '/api/agent/advertisements',
+    [$adCtrl, 'agentStore'],
+    [$auth, $agentOrUp]
+);
+
+$router->put(
+    '/api/agent/advertisements/{id}',
+    [$adCtrl, 'agentUpdate'],
+    [$auth, $agentOrUp]
+);
+
+$router->delete(
+    '/api/agent/advertisements/{id}',
+    [$adCtrl, 'agentDestroy'],
+    [$auth, $agentOrUp]
+);
+
+// Existing Super Admin advertisement management
+$router->get('/api/admin/advertisements',         [$adCtrl, 'adminIndex'], [$auth, $adminOnly]);
+$router->post('/api/admin/advertisements',        [$adCtrl, 'store'],      [$auth, $adminOnly]);
+$router->put('/api/admin/advertisements/{id}',    [$adCtrl, 'update'],     [$auth, $adminOnly]);
+$router->delete('/api/admin/advertisements/{id}', [$adCtrl, 'destroy'],   [$auth, $adminOnly]);
+
 
 // ---- Hero images (public read + admin CRUD) -------------------------------
 $heroCtrl = new HeroImageController();

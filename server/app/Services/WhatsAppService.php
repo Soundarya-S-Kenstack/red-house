@@ -654,8 +654,9 @@ class WhatsAppService
     }
 
     /**
-     * WhatsApp a hero-search lead to the matched channel partners, the office
-     * numbers from Admin → WhatsApp Gateway and every super admin account.
+     * WhatsApp a hero-search lead to the matched channel partners (those who
+     * posted a matching listing in the searched place), the office numbers
+     * from Admin → WhatsApp Gateway and every super admin account.
      * Runs after the response (Deferred) like notifyListingPublished, so the
      * buyer's search never waits on the gateway.
      *
@@ -686,7 +687,7 @@ class WhatsAppService
             $lines[] = 'Name: ' . $lead['name'];
         }
         $lines[] = 'Phone: ' . ($lead['phone'] ?? '—');
-        $partnerBody = implode("\n", [...$lines, '', 'Call the buyer now - they are searching in your area.']);
+        $partnerBody = implode("\n", [...$lines, '', 'Call the buyer now - they are searching where you have listings.']);
         $officeBody = implode("\n", [...$lines, '', 'Partners notified: ' . count($partners)]);
         $meta = ['purpose' => 'search_lead', 'listingKind' => null, 'listingId' => null];
 

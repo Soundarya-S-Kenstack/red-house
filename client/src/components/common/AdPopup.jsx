@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { X, ExternalLink, Sparkles } from "lucide-react";
+import { X, Sparkles } from "lucide-react";
 import { api } from "../../lib/api";
 
 export default function AdPopup() {
@@ -63,17 +63,6 @@ export default function AdPopup() {
         <div className="p-5 space-y-3">
           <h4 className="font-extrabold text-ink text-lg leading-snug">{ad.title || "Special Offer"}</h4>
           {ad.content && <p className="text-xs text-ink-secondary leading-relaxed">{ad.content}</p>}
-
-          {ad.link_url && (
-            <a
-              href={ad.link_url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center justify-center gap-2 w-full py-2.5 px-4 rounded-xl bg-brand text-white font-bold text-sm hover:bg-brand-dark hover:text-white transition shadow-md"
-            >
-              Learn More <ExternalLink className="w-4 h-4" />
-            </a>
-          )}
         </div>
       </div>
     </div>

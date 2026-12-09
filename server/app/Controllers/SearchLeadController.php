@@ -11,9 +11,12 @@ use App\Validators\Validator;
 
 /**
  * Search Leads — captures phone numbers submitted from the locality search
- * modal and fans it out by WhatsApp to every channel partner whose service
- * areas cover the searched town (or its whole district) — matched by id,
- * never by name — plus the office numbers and super admins. No SMS is sent.
+ * modal and fans it out by WhatsApp to every channel partner who has posted
+ * the same kind of listing in the searched town (or district): Sell reaches
+ * sale posts and projects; Rent, Wanted, JV, PG, Projects, Services and
+ * Products each reach their own kind (SEARCH_TYPES). Matched by id, never
+ * by name. The office numbers and super admins get every lead.
+ * No SMS is sent.
  *
  *  POST /api/search-leads              — public: capture phone + locality
  *  GET  /api/admin/search-leads        — admin: recent leads
@@ -67,7 +70,8 @@ class SearchLeadController
             ],
             $lead
         );
-        $agents = $this->repo->nearbyAgents($loc);
+        $kinds = self::SEARCH_TYPES[$searchType][0] ?? self::SELL_KINDS;
+        $agents = $this->repo->nearbyAgents($loc, $kinds);
 
         // WhatsApp goes to the partners plus the office numbers and super
         // admins, so admin hears about every lead even when no partner
@@ -90,22 +94,30 @@ class SearchLeadController
         return [
             'leadId'          => $id,
             'agentsMatched'   => count($agents),
+            'listingKinds'    => $kinds,
             'enquiriesLogged' => $enquiryCount,
             'whatsappQueued'  => $whatsappQueued,
         ];
     }
 
-    /** Hero-search tab => [listing kind used to rank partners, label]. */
+    /** A Sell search (and an unknown tab) reaches sale posts and projects. */
+    private const SELL_KINDS = ['sell', 'project'];
+
+    /**
+     * Hero-search tab => [kinds of listing whose posters get the lead (see
+     * SearchLeadRepository::LISTING_FILTERS), label]. Each tab reaches the
+     * partners who posted that same kind of listing in the searched place.
+     */
     private const SEARCH_TYPES = [
-        'buy'               => ['property', 'Buy'],
-        'rent'              => ['property', 'Rent'],
-        'wanted_buy'        => ['property', 'Wanted (to buy)'],
-        'wanted_rent_lease' => ['property', 'Wanted (to rent)'],
-        'project'           => ['project', 'New project'],
-        'jv'                => ['property', 'Joint venture'],
-        'pg'                => ['property', 'PG / Hostel'],
-        'product'           => ['product', 'Product'],
-        'service'           => ['service', 'Service'],
+        'buy'               => [self::SELL_KINDS, 'Buy'],
+        'rent'              => [['rent'], 'Rent'],
+        'wanted_buy'        => [['wanted_buy'], 'Wanted (to buy)'],
+        'wanted_rent_lease' => [['wanted_rent_lease'], 'Wanted (to rent)'],
+        'jv'                => [['jv'], 'Joint venture'],
+        'pg'                => [['pg'], 'PG / Hostel'],
+        'project'           => [['project'], 'New project'],
+        'service'           => [['service'], 'Service'],
+        'product'           => [['product'], 'Product'],
     ];
 
     /** "Buy · Apartment", "Service · Plumbing" — null when nothing was sent. */

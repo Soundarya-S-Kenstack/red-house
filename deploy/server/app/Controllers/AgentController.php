@@ -5,6 +5,7 @@ namespace App\Controllers;
 use App\Core\ApiException;
 use App\Core\Env;
 use App\Core\Request;
+use App\Core\Uploads;
 use App\Helpers\Str;
 use App\Repositories\AgentRepository;
 use App\Repositories\AgentServiceAreaRepository;
@@ -318,9 +319,9 @@ class AgentController
         $extMap = ['image/png' => 'png', 'image/webp' => 'webp', 'application/pdf' => 'pdf'];
         $ext = $extMap[$mime] ?? 'jpg';
 
-        $dir = dirname(__DIR__, 2) . "/public/uploads/$folder";
+        $dir = Uploads::dir($folder);
         if (!is_dir($dir)) {
-            mkdir($dir, 0777, true);
+            mkdir($dir, 0775, true);
         }
 
         $filename = date('Ymd') . '-' . Str::randomToken(8) . '.' . $ext;
@@ -330,8 +331,7 @@ class AgentController
             throw new ApiException('Failed to store uploaded file', 500);
         }
 
-        $baseUrl = rtrim((string) Env::get('APP_URL', ''), '/');
-        return "$baseUrl/uploads/$folder/$filename";
+        return Uploads::url($folder, $filename);
     }
 
     private function setRefreshCookie(string $token, int $ttl): void

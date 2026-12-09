@@ -47,6 +47,8 @@ class Validator
             $digits = preg_replace('/\D+/', '', (string) $value) ?? '';
             if (strlen($digits) === 12 && str_starts_with($digits, '91')) {
                 $digits = substr($digits, 2);
+            } elseif (strlen($digits) === 11 && str_starts_with($digits, '0')) {
+                $digits = substr($digits, 1); // trunk-prefixed "09876543210"
             }
             if (!preg_match('/^[6-9]\d{9}$/', $digits)) {
                 $errors[$path] = ["$label must be a valid 10-digit Indian mobile number"];

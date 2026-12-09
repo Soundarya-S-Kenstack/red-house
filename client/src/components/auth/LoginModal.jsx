@@ -70,21 +70,12 @@ export default function LoginModal() {
     }
     setBusy(true);
     try {
-      // A number that isn't a partner yet goes straight to the registration
-      // form (phone prefilled) — it verifies the OTP there, so there's no
-      // sign-in round trip ending in "not a Channel Partner".
-      if (intent !== "agent-register") {
-        const status = await api
-          .post("/auth/partner-status", { phone }, { auth: false })
-          .catch(() => null); // older API without the endpoint: plain sign-in
-        if (status && status.registered === false) {
-          toast("New Channel Partner — complete your registration", "info");
-          clearLoginIntent();
-          close();
-          navigate(`/become-agent?phone=${phone}`);
-          return;
-        }
-      }
+      // Every number verifies its OTP right here. This used to ask
+      // /auth/partner-status first and bounce any number without a live
+      // partner profile to the registration page — which also sent existing
+      // accounts there. After verification, verifyOtp() routes by role:
+      // partners to their dashboard, everyone else to finish registration
+      // (already signed in, so no second OTP on that page).
       await api.post("/auth/otp/request", { phone }, { auth: false });
       setOtpSent(true);
       toast("OTP sent to your phone", "info");

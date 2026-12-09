@@ -25,6 +25,42 @@ class AgentRepository extends BaseRepository
         return $stmt->fetch() ?: null;
     }
 
+    /**
+     * Another live Channel Partner already shown under this name. A partner is
+     * shown by its agency name, or the person's name when it has none, so that
+     * is what two partners must not share. Case and outer/inner spacing are
+     * ignored so "Sri Homes" and " sri  homes " count as the same.
+     */
+    public function findByDisplayName(string $name, ?int $excludeAgentId = null): ?array
+    {
+        $name = self::normalizeName($name);
+        if ($name === '') return null;
+
+        $sql = "SELECT a.id, a.agency_name, u.name
+                FROM agents a
+                JOIN users u ON u.id = a.user_id AND u.deleted_at IS NULL
+                WHERE a.deleted_at IS NULL
+                  AND LOWER(TRIM(COALESCE(NULLIF(TRIM(a.agency_name), ''), u.name))) LIKE :pattern";
+        $params = ['pattern' => str_replace(' ', '%', addcslashes($name, '%_\\'))];
+        if ($excludeAgentId) {
+            $sql .= ' AND a.id <> :exclude';
+            $params['exclude'] = $excludeAgentId;
+        }
+        $stmt = $this->db()->prepare($sql);
+        $stmt->execute($params);
+        // LIKE narrows; the exact whitespace-insensitive comparison is done here.
+        foreach ($stmt->fetchAll() as $row) {
+            $shown = trim((string) ($row['agency_name'] ?? '')) !== '' ? $row['agency_name'] : $row['name'];
+            if (self::normalizeName((string) $shown) === $name) return $row;
+        }
+        return null;
+    }
+
+    public static function normalizeName(string $name): string
+    {
+        return mb_strtolower(trim(preg_replace('/\s+/u', ' ', $name)));
+    }
+
     public function listWithUser(int $limit = 50, int $offset = 0, ?string $city = null, ?string $specialization = null): array
     {
         $where = ['a.deleted_at IS NULL'];

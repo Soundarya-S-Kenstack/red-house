@@ -282,11 +282,7 @@ class AdminService
      */
     public function createAgent(array $data, int $adminId, string $ip): array
     {
-        $phone = preg_replace('/\D/', '', (string) ($data['phone'] ?? ''));
-        if (strlen($phone) === 12 && str_starts_with($phone, '91')) $phone = substr($phone, 2);
-        if ($phone !== '' && !preg_match('/^[6-9]\d{9}$/', $phone)) {
-            throw new ApiException('Enter a valid 10-digit mobile number', 422);
-        }
+        $phone = (string) (\App\Validators\Validator::assertPhones(['phone' => (string) ($data['phone'] ?? '')], ['phone' => 'Mobile number'])['phone'] ?? '');
         $name = trim((string) ($data['name'] ?? ''));
         $email = trim((string) ($data['email'] ?? '')) ?: null;
 
@@ -298,11 +294,14 @@ class AdminService
             throw new ApiException('Mobile number is required to create a Channel Partner ID', 422);
         }
 
+        if ($user && $this->agents->findByUserId((int) $user['id'])) {
+            throw new ApiException('This mobile number is already a Channel Partner', 409);
+        }
+        $agencyName = trim((string) ($data['agencyName'] ?? ''));
+        $this->assertPartnerNameFree($agencyName !== '' ? $agencyName : ($name !== '' ? $name : (string) ($user['name'] ?? '')));
+
         if ($user) {
             $userId = (int) $user['id'];
-            if ($this->agents->findByUserId($userId)) {
-                throw new ApiException('This mobile number is already a Channel Partner', 409);
-            }
             $userUpdate = ['role_id' => 2]; // role_id 2 = agent
             if ($name !== '') $userUpdate['name'] = $name;
             if ($phone !== '' && empty($user['phone'])) {
@@ -367,6 +366,18 @@ class AdminService
         return $this->getAgent($id);
     }
 
+    /** Rejects a name another live Channel Partner is already shown under. */
+    private function assertPartnerNameFree(string $name, ?int $excludeAgentId = null): void
+    {
+        $clash = $this->agents->findByDisplayName($name, $excludeAgentId);
+        if ($clash) {
+            throw new ApiException(
+                'A Channel Partner named "' . trim($name) . '" already exists (ID #' . $clash['id'] . ')',
+                422
+            );
+        }
+    }
+
     public function updateAgent(int $agentId, array $data, int $adminId, string $ip): array
     {
         $agent = $this->agents->find($agentId);
@@ -385,11 +396,15 @@ class AdminService
         $userUpdate = [];
         $userId = (int) $agent['user_id'];
         if (!empty($data['name'])) $userUpdate['name'] = trim((string) $data['name']);
+
+        // Renaming must not land on another partner's name either.
+        if (array_key_exists('agency_name', $update) || isset($userUpdate['name'])) {
+            $user = $this->users->find($userId);
+            $agency = trim((string) ($update['agency_name'] ?? $agent['agency_name'] ?? ''));
+            $this->assertPartnerNameFree($agency !== '' ? $agency : (string) ($userUpdate['name'] ?? $user['name'] ?? ''), $agentId);
+        }
         if (!empty($data['phone'])) {
-            $phone = preg_replace('/\D/', '', (string) $data['phone']);
-            if (!preg_match('/^[6-9]\d{9}$/', $phone)) {
-                throw new ApiException('Enter a valid 10-digit mobile number', 422);
-            }
+            $phone = \App\Validators\Validator::assertPhones(['phone' => (string) $data['phone']], ['phone' => 'Mobile number'])['phone'];
             $owner = $this->users->findByPhone($phone);
             if ($owner && (int) $owner['id'] !== $userId) {
                 throw new ApiException('That mobile number is already registered to another account', 409);

@@ -6,6 +6,11 @@ RewriteEngine On
 RewriteCond %{HTTP:Authorization} .
 RewriteRule ^ - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
 
+# LiteSpeed (Hostinger) may stop PHP once the response is sent, which dropped
+# the WhatsApp alerts queued to run after it (App\Core\Deferred). noabort
+# lets them finish. Ignored by Apache.
+RewriteRule .* - [E=noabort:1]
+
 # Listing photos are public. The share button downloads them in the browser
 # to attach them to the WhatsApp share, which needs CORS whenever the site and
 # the API are on different origins (e.g. the Vite dev server).
@@ -18,6 +23,10 @@ RewriteRule ^ - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
 # Serve real files (e.g. /uploads/...) directly
 RewriteCond %{REQUEST_FILENAME} -f
 RewriteRule ^ - [L]
+
+# Live keeps uploads at the site root (public_html/uploads, see
+# App\Core\Uploads). Links saved before the move point here; send them on.
+RewriteRule ^uploads/(.+)$ /uploads/$1 [R=301,L]
 
 # Everything else goes through the front controller
 RewriteRule ^ index.php [L]

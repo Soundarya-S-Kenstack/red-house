@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { Outlet, ScrollRestoration } from "react-router-dom";
+import { Outlet, ScrollRestoration, useLocation } from "react-router-dom";
 import { useAuthStore } from "./store/useAuthStore";
 import Navbar from "./components/layout/Navbar";
 import MobileNav from "./components/layout/MobileNav";
@@ -9,8 +9,11 @@ import LoginModal from "./components/auth/LoginModal";
 import SignupModal from "./components/auth/SignupModal";
 import ForgotPasswordModal from "./components/auth/ForgotPasswordModal";
 import CompareBar from "./components/property/CompareBar";
+import SearchModal from "./components/search/SearchModal";
 
 export default function App() {
+  // /search is just the search popup on a plain white page — no site chrome.
+  const bare = useLocation().pathname === "/search";
   // Bring the stored account up to date once per page load (see refreshUser).
   useEffect(() => { useAuthStore.getState().refreshUser(); }, []);
 
@@ -20,16 +23,17 @@ export default function App() {
   // URL on every query change, which makes the URL the single source of truth.
   return (
     <div className="min-h-full flex flex-col">
-      <Navbar />
+      {!bare && <Navbar />}
       <main className="flex-1">
         <Outlet />
       </main>
-      <Footer />
-      <MobileNav />
+      {!bare && <Footer />}
+      {!bare && <MobileNav />}
       <CompareBar />
       <LoginModal />
       <SignupModal />
       <ForgotPasswordModal />
+      <SearchModal />
       <Toast />
       <ScrollRestoration />
     </div>

@@ -139,6 +139,7 @@ class AuthController
             'email' => 'max:150',
             'phone' => 'max:15',
         ]);
+        $data = Validator::assertPhones($data, ['phone' => 'Mobile number']);
         $updated = $this->auth->updateProfile((int) $request->userId, $data);
         Response::success($updated, 'Profile updated');
     }

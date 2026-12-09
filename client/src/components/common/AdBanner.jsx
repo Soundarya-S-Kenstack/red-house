@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ChevronLeft, ChevronRight, ExternalLink } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { api } from "../../lib/api";
 import { cn } from "../../lib/cn";
 
@@ -92,14 +92,8 @@ export default function AdBanner({ interval = 5000 }) {
 }
 
 function AdSlide({ ad, visible }) {
-  const Wrapper = ad.link_url ? "a" : "div";
-  const wrapperProps = ad.link_url
-    ? { href: ad.link_url, target: "_blank", rel: "noopener noreferrer" }
-    : {};
-
   return (
-    <Wrapper
-      {...wrapperProps}
+    <div
       aria-hidden={!visible}
       tabIndex={visible ? undefined : -1}
       className={cn(
@@ -123,11 +117,6 @@ function AdSlide({ ad, visible }) {
       <span className="absolute top-3 left-3 text-[10px] font-bold uppercase tracking-wider bg-amber-200 text-amber-900 px-1.5 py-0.5 rounded shadow-sm">
         Ad
       </span>
-      {ad.link_url && (
-        <span className="absolute bottom-3 right-3 inline-flex items-center gap-1.5 text-xs font-bold bg-amber-600 text-white px-4 py-2 rounded-xl shadow-sm">
-          Explore <ExternalLink className="w-3.5 h-3.5" />
-        </span>
-      )}
-    </Wrapper>
+    </div>
   );
 }

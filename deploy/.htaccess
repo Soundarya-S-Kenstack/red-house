@@ -10,6 +10,12 @@ RewriteEngine On
   <If "%{REQUEST_URI} =~ m#^/assets/#">
     Header set Cache-Control "public, max-age=31536000, immutable"
   </If>
+  # Uploaded photos are public. The share button downloads them in the
+  # browser to attach them to the WhatsApp share, which needs CORS whenever
+  # the page and the photo are on different origins.
+  <If "%{REQUEST_URI} =~ m#^/uploads/#">
+    Header set Access-Control-Allow-Origin "*"
+  </If>
 </IfModule>
 
 # Let the API and its subpath live under /server as normal (no rewrite needed —
@@ -21,6 +27,9 @@ RewriteRule ^ - [L]
 RewriteCond %{REQUEST_FILENAME} -f [OR]
 RewriteCond %{REQUEST_FILENAME} -d
 RewriteRule ^ - [L]
+
+# A missing uploaded photo is a plain 404, not the SPA's HTML page.
+RewriteRule ^uploads/ - [R=404,L]
 
 # Everything else is a client-side route — hand it to the SPA and let
 # React Router (createBrowserRouter) resolve it. Without this, a direct

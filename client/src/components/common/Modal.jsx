@@ -20,7 +20,9 @@ const resolveFullHeight = (size, override) =>
 
 // `bare` drops the header bar and body padding so a dialog can draw its own
 // chrome (e.g. the login modal's split panel with its own close button).
-export default function Modal({ open, onClose, title, size = "md", children, footer, fullHeight, bare = false, labelledBy }) {
+// `backdropClassName` overrides the dimmed backdrop (the /search page shows
+// its popup on plain white).
+export default function Modal({ open, onClose, title, size = "md", children, footer, fullHeight, bare = false, labelledBy, backdropClassName }) {
   useScrollLock(open);
   // Handles Escape, traps Tab inside the dialog, and restores focus on close.
   const trapRef = useFocusTrap(open, onClose);
@@ -36,7 +38,7 @@ export default function Modal({ open, onClose, title, size = "md", children, foo
           )}
           initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
         >
-          <div className="absolute inset-0 bg-black/50" onClick={onClose} />
+          <div className={cn("absolute inset-0", backdropClassName || "bg-black/50")} onClick={onClose} />
           <motion.div
             ref={trapRef}
             role="dialog"
