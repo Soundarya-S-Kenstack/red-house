@@ -13,8 +13,6 @@ export default function MobileNav() {
   const open = useUiStore((s) => s.mobileNavOpen);
   const close = useUiStore((s) => s.closeMobileNav);
   const openLogin = useUiStore((s) => s.openLogin);
-  const openSearch = useUiStore((s) => s.openSearch);
-  const searchOpen = useUiStore((s) => s.searchOpen);
   const isAuthed = useAuthStore((s) => s.isAuthed);
   const location = useLocation();
 
@@ -22,16 +20,16 @@ export default function MobileNav() {
     <>
       <Drawer open={open} onClose={close} side="left" title={<Logo />}>
         <div className="space-y-7">
-          {/* Looks like a search field but opens the search popup, with its
-              tabs, location pickers and filters. */}
-          <button
-            type="button"
-            onClick={() => { close(); openSearch(); }}
+          {/* Looks like a search field but is a link to /search: the search
+              popup, with its tabs, location pickers and filters. */}
+          <Link
+            to="/search"
+            onClick={close}
             className="flex h-11 w-full items-center gap-2.5 rounded-xl border border-line bg-surface-muted px-3.5 text-sm text-ink-muted transition-colors hover:border-brand hover:bg-white"
           >
             <Search className="h-4 w-4 shrink-0 text-brand" />
             <span>Search properties, projects, PG…</span>
-          </button>
+          </Link>
 
           {/* Grouped by section rather than flattened into one long list, so the
               mobile drawer mirrors the structure of the desktop mega-menus. */}
@@ -76,21 +74,6 @@ export default function MobileNav() {
         <ul className="grid grid-cols-5">
           {bottomTabs.map((t) => {
             const Icon = iconMap[t.icon] || Home;
-            // Search is a popup, not a page: the tab opens it in place.
-            if (t.to === "/search") {
-              return (
-                <li key={t.label}>
-                  <button
-                    type="button"
-                    onClick={() => openSearch()}
-                    className={cn("flex w-full flex-col items-center gap-0.5 py-2 text-[11px]", searchOpen ? "text-brand" : "text-ink-secondary")}
-                  >
-                    <Icon className="w-5 h-5" />
-                    {t.label}
-                  </button>
-                </li>
-              );
-            }
             const active = location.pathname === t.to || (t.to !== "/" && location.pathname.startsWith(t.to));
             return (
               <li key={t.label}>

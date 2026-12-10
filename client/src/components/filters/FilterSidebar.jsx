@@ -4,7 +4,8 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { useDistricts, usePropertyTypes } from "../../hooks/useMasterData";
+import { useDistricts, useProjectTypes, usePropertyTypes } from "../../hooks/useMasterData";
+import { withoutApartments } from "../../lib/searchMeta";
 import { useFiltersStore } from "../../store/useFiltersStore";
 import { api } from "../../lib/api";
 import { cn } from "../../lib/cn";
@@ -318,7 +319,9 @@ const SECTIONS_BY_VARIANT = {
   plot: ["location", "type", "subcategory"],
   // New projects / layouts can also be narrowed by possession status
   // (Ready to Move / Under Construction / Upcoming).
-  project: ["location", "type", "subcategory", "possession"],
+  // Their type is the project type (Layout / Apartment), which has no
+  // sub-properties.
+  project: ["location", "type", "possession"],
   // Products and services aren't properties: they have no property type, and
   // their categories come from their own master tables. They do carry
   // district/city/locality, so Location still applies.
@@ -373,7 +376,11 @@ export default function FilterSidebar({ variant = "residential", className, hide
   // Warehouse …) were unreachable from the filters entirely. Those variants
   // now get a Category switch; /commercial and /plots stay pinned to their own
   // category, since that IS the page.
-  const pinnedCategory = variant === "commercial" ? "commercial" : variant === "plot" ? "plot" : null;
+  const isProject = variant === "project";
+  const projectTypes = useProjectTypes();
+  // Projects filter on their own type (Layout / Apartment), not on the
+  // residential/commercial property types, so they get no category switch.
+  const pinnedCategory = variant === "commercial" ? "commercial" : variant === "plot" ? "plot" : isProject ? "project" : null;
   const [category, setCategory] = useState(pinnedCategory || "residential");
   const activeCategory = pinnedCategory || category;
   const typeList = propertyTypes[activeCategory] || [];
@@ -449,17 +456,20 @@ export default function FilterSidebar({ variant = "residential", className, hide
     // Follows the selected category, not the page variant — otherwise picking
     // Commercial would list commercial types but look their children up in
     // the residential set, and Sub-Property would silently stay empty.
+    if (isProject) return;
     api.get("/master/property-types", { category: activeCategory })
-      .then((r) => setTypeRows(Array.isArray(r) ? r : []))
+      .then((r) => setTypeRows(withoutApartments(r)))
       .catch(() => setTypeRows([]));
-  }, [activeCategory]);
+  }, [activeCategory, isProject]);
 
   // Both lists below are derived from the id-bearing master rows, which carry
   // name_ta. `districts` and `typeList` are the hook-provided lists that render
   // until those fetches land — they are {value,label,ta} entries too, so the
   // fallback path is bilingual as well.
   const districtOptions = districtRows.length ? masterOptions(districtRows) : districts;
-  const typeCheckOptions = typeRows.length ? masterOptions(typeRows) : typeList;
+  const typeCheckOptions = isProject
+    ? masterOptions(projectTypes)
+    : typeRows.length ? masterOptions(typeRows) : typeList;
 
   const [subcategoryOptions, setSubcategoryOptions] = useState([]);
   useEffect(() => {
@@ -628,7 +638,7 @@ export default function FilterSidebar({ variant = "residential", className, hide
 
         {shows("type") && (
           <Section
-            id="type" title="Property Type" icon={Home}
+            id="type" title={isProject ? "Project Type" : "Property Type"} icon={Home}
             open={openMap.type} onToggle={() => toggleSection("type")}
             count={filters.type.length}
             summary={summarize(filters.type) || (!pinnedCategory ? `All ${category}` : "")}

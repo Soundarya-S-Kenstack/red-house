@@ -21,8 +21,11 @@ const resolveFullHeight = (size, override) =>
 // `bare` drops the header bar and body padding so a dialog can draw its own
 // chrome (e.g. the login modal's split panel with its own close button).
 // `backdropClassName` overrides the dimmed backdrop (the /search page shows
-// its popup on plain white).
-export default function Modal({ open, onClose, title, size = "md", children, footer, fullHeight, bare = false, labelledBy, backdropClassName }) {
+// its popup on plain white); `panelClassName` adds classes to the dialog box.
+// `scrollable={false}` drops the scroll area and the panel's clipping, for a
+// short fixed dialog whose dropdowns must open past its edge (the /search
+// popup) — the dialog then draws its own rounded top if it needs one.
+export default function Modal({ open, onClose, title, size = "md", children, footer, fullHeight, bare = false, labelledBy, backdropClassName, panelClassName, scrollable = true }) {
   useScrollLock(open);
   // Handles Escape, traps Tab inside the dialog, and restores focus on close.
   const trapRef = useFocusTrap(open, onClose);
@@ -50,9 +53,11 @@ export default function Modal({ open, onClose, title, size = "md", children, foo
             exit={{ opacity: 0, y: 12, scale: 0.98 }}
             transition={{ duration: 0.18 }}
             className={cn(
-              "relative w-full max-h-full bg-white shadow-pop overflow-hidden outline-none flex flex-col",
+              "relative w-full max-h-full bg-white shadow-pop outline-none flex flex-col",
+              scrollable ? "overflow-hidden" : "overflow-visible",
               resolveFullHeight(size, fullHeight) ? "h-full sm:h-auto sm:rounded-2xl" : "rounded-2xl",
-              sizes[size]
+              sizes[size],
+              panelClassName
             )}
           >
             {!bare && (title || onClose) && (
@@ -67,7 +72,7 @@ export default function Modal({ open, onClose, title, size = "md", children, foo
                 </button>
               </div>
             )}
-            <div className={cn("overflow-y-auto grow", !bare && "p-3 sm:p-5")}>{children}</div>
+            <div className={cn("grow", scrollable && "overflow-y-auto", !bare && "p-3 sm:p-5")}>{children}</div>
             {footer && <div className="px-4 sm:px-5 py-3.5 sm:py-4 border-t border-line bg-surface-muted shrink-0">{footer}</div>}
           </motion.div>
         </motion.div>

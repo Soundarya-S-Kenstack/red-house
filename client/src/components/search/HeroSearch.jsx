@@ -3,10 +3,9 @@ import { useNavigate } from "react-router-dom";
 import { SlidersHorizontal } from "lucide-react";
 import SearchTabs from "./SearchTabs";
 import PhoneCaptureModal from "./PhoneCaptureModal";
-import { CategoryDropdown, CatalogCategoryPicker, CategoryTypePicker, HeroLocationPicker } from "./SearchPickers";
+import { CategoryDropdown, CatalogCategoryPicker, CategoryTypePicker, HeroLocationPicker, ProjectTypeDropdown } from "./SearchPickers";
 import { usePropertyTypes } from "../../hooks/useMasterData";
 import { emptyLoc } from "../../lib/searchMeta";
-import { useUiStore } from "../../store/useUiStore";
 
 const tabRoutes = {
   buy: "/buy", rent: "/rent", wanted: "/buy",
@@ -35,7 +34,6 @@ function buildCategoryOptions(types) {
     buy: buyRentWanted,
     rent: buyRentWanted,
     wanted: buyRentWanted,
-    project: [allResidential],
     jv: [{ value: "residential", label: "All Joint Ventures", ta: "அனைத்து கூட்டு முயற்சிகள்" }],
     pg: [{ value: "residential", label: "All PG / Hostels", ta: "அனைத்து பிஜி / விடுதிகள்" }],
     product: [{ value: "residential", label: "All Products", ta: "அனைத்து பொருட்கள்" }],
@@ -50,7 +48,8 @@ const WANTED_FOR_OPTIONS = [
 
 /**
  * The home page's inline search. Covers the everyday search (type, location)
- * right on the hero; "More filters" opens the search popup (SearchModal) with
+ * right on the hero; "More filters" opens /search — the search popup on a
+ * plain white page — with
  * budget, bedrooms, construction status and posted-by.
  */
 export default function HeroSearch() {
@@ -68,6 +67,8 @@ export default function HeroSearch() {
   // never mixes a product category into a property search.
   const [catalogCat, setCatalogCat] = useState("");
   const [catalogSub, setCatalogSub] = useState("");
+  // Projects tab only: "Layout" / "Apartment" (project_types name), "" = all.
+  const [projectType, setProjectType] = useState("");
   const [loc, setLoc] = useState(emptyLoc);
   // Only shown/used on the Wanted tab: is this a buy-requirement or a
   // rent-requirement, mirroring WantedWizard's own wantedFor field.
@@ -93,6 +94,8 @@ export default function HeroSearch() {
       // using the `category`/`subcategory` keys queryToFilters already reads.
       if (catalogCat) params.set("category", catalogCat);
       if (catalogSub) params.set("subcategory", catalogSub);
+    } else if (tab === "project") {
+      if (projectType) params.set("type", projectType);
     } else {
       if (cat && cat !== "residential" && cat !== "commercial") params.set("type", cat);
       // Matches the `subcategory` key that queryToFilters/applyFilters already
@@ -114,8 +117,9 @@ export default function HeroSearch() {
   const leadCategory = () => {
     if (isCatalogTab) return catalogSub || catalogCat || null;
     if (subType) return subType;
+    if (tab === "project") return projectType ? `${projectType} project` : null;
     if (tab === "jv" || tab === "pg") return null;
-    if (cat === "residential" || cat === "commercial") return tab === "project" ? null : `${cat[0].toUpperCase()}${cat.slice(1)} property`;
+    if (cat === "residential" || cat === "commercial") return `${cat[0].toUpperCase()}${cat.slice(1)} property`;
     return cat || null;
   };
 
@@ -162,8 +166,7 @@ export default function HeroSearch() {
     });
   }, [nav]);
 
-  const openSearch = useUiStore((s) => s.openSearch);
-  const moreFilters = () => openSearch(tab);
+  const moreFilters = () => nav(`/search?tab=${tab}`);
 
   return (
     <>
@@ -193,6 +196,7 @@ export default function HeroSearch() {
           setSubType("");
           setCatalogCat("");
           setCatalogSub("");
+          setProjectType("");
         }}
       />
 
@@ -228,6 +232,8 @@ export default function HeroSearch() {
             onSubcategoryChange={setCatalogSub}
             className="grid-cols-1 gap-2"
           />
+        ) : tab === "project" ? (
+          <ProjectTypeDropdown value={projectType} onChange={setProjectType} />
         ) : (
           <div className="flex items-center gap-2">
             <div className="flex-1 min-w-0">
@@ -281,6 +287,10 @@ export default function HeroSearch() {
               className="grid-cols-2 gap-3 flex-1 min-w-0"
               cellClassName="min-w-0"
             />
+          ) : tab === "project" ? (
+            <div className="flex-1 min-w-0">
+              <ProjectTypeDropdown value={projectType} onChange={setProjectType} />
+            </div>
           ) : (
             <div className="flex-1 min-w-0">
               <CategoryDropdown options={options} value={cat} onChange={setCat} />

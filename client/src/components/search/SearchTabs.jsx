@@ -32,7 +32,9 @@ const tabs = [
   { value: "service", label: "Services", color: "#0F766E", tint: "#F0FDFA" }, // teal
 ];
 
-export default function SearchTabs({ value, onChange }) {
+// `square` drops the corner rounding — for the search popup, where the tabs
+// sit under a header rather than at a card's rounded top edge.
+export default function SearchTabs({ value, onChange, square = false }) {
   const last = tabs.length - 1;
 
   return (
@@ -49,7 +51,7 @@ export default function SearchTabs({ value, onChange }) {
         // Mobile is a 4-col × 2-row grid: the top corners belong to tabs 0
         // and 3, and nothing rounds at the bottom (the fields sit below).
         // Desktop is a single row, so only the true first and last tabs do.
-        const corners = [
+        const corners = square ? "" : [
           i === 0 ? "rounded-tl-[23px]" : "",
           // Top-right on mobile only; on desktop that corner moves to the
           // final tab, so tab 2 must give it back.

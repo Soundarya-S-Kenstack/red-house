@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api, onMasterVersionChange } from "../lib/api";
 import { masterEntries } from "../lib/bilingual";
 import { readPersisted, writePersisted } from "../lib/persist";
+import { withoutApartments } from "../lib/searchMeta";
 
 /**
  * Master reference data for the search filters.
@@ -117,7 +118,8 @@ export function usePropertyTypes() {
     if (!res || Array.isArray(res)) return null;
     const grouped = {};
     for (const [category, rows] of Object.entries(res)) {
-      const entries = toEntries(rows);
+      // Apartments are a Project type only — never a standalone property type.
+      const entries = withoutApartments(toEntries(rows));
       if (entries.length) grouped[category] = entries;
     }
     return Object.keys(grouped).length ? grouped : null;

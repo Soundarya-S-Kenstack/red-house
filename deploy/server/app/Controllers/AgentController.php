@@ -89,6 +89,20 @@ class AgentController
             'agencyName' => 'max:150',
             'specialization' => 'in:Residential,Commercial,Plots',
         ]);
+        // Stored as bare 10 digits like every other path: a raw "+91 98765 43210"
+        // slipped past uq_users_phone as a second copy of the same number.
+        $data = Validator::assertPhones($data, ['phone' => 'Mobile number']);
+
+        // `uq_users_phone` is global, so a number another account holds can't be
+        // claimed. Checked before anything is written (it used to run after the
+        // profile insert), and 422 because the page treats 409 as "already a
+        // partner" and would wave them through.
+        if (!empty($data['phone'])) {
+            $owner = $this->users->findByPhone($data['phone']);
+            if ($owner && (int) $owner['id'] !== $userId) {
+                throw new ApiException('That mobile number is already registered to another account. Sign in with that number instead.', 422);
+            }
+        }
 
         // Several towns / districts the partner serves; older bundles send a
         // single district + city instead. The first area doubles as the
@@ -103,6 +117,15 @@ class AgentController
         }
         $districtId = $serviceAreas[0]['district_id'] ?? null;
         $cityId = $serviceAreas[0]['city_id'] ?? null;
+
+        // Another partner already shown under this name. 422, not 409: the
+        // register page reads 409 as "you're already a partner".
+        $agencyName = trim((string) ($data['agencyName'] ?? ''));
+        $shownName = $agencyName !== '' ? $agencyName
+            : (trim((string) ($data['name'] ?? '')) ?: (string) ($this->users->find($userId)['name'] ?? ''));
+        if ($this->agents->findByDisplayName($shownName)) {
+            throw new ApiException('A Channel Partner named "' . $shownName . '" already exists. Please use a different business name.', 422);
+        }
 
         $profile = [
             'agency_name' => $data['agencyName'] ?? null,
@@ -139,12 +162,6 @@ class AgentController
             $userUpdate['name'] = $data['name'];
         }
         if (!empty($data['phone'])) {
-            // `uq_users_phone` is global, so claiming a number another account
-            // already holds would surface as a raw duplicate-key error.
-            $owner = $this->users->findByPhone($data['phone']);
-            if ($owner && (int) $owner['id'] !== $userId) {
-                throw new ApiException('That mobile number is already registered to another account', 409);
-            }
             $userUpdate['phone'] = $data['phone'];
         }
         $this->users->update($userId, $userUpdate);
@@ -172,6 +189,13 @@ class AgentController
         foreach (['agencyName' => 'agency_name', 'specialization' => 'specialization', 'bio' => 'bio'] as $key => $col) {
             if ($request->input($key) !== null) {
                 $updates[$col] = $request->input($key);
+            }
+        }
+        if (array_key_exists('agency_name', $updates)) {
+            $agency = trim((string) $updates['agency_name']);
+            $shownName = $agency !== '' ? $agency : (string) ($this->users->find((int) $request->userId)['name'] ?? '');
+            if ($this->agents->findByDisplayName($shownName, (int) $agent['id'])) {
+                throw new ApiException('A Channel Partner named "' . $shownName . '" already exists. Please use a different business name.', 422);
             }
         }
         if (!empty($updates)) {

@@ -1,13 +1,15 @@
-import { useCallback, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { X } from "lucide-react";
 import Modal from "../common/Modal";
 import SearchPanel from "./SearchPanel";
+import logo from "../../assets/logo.webp";
 import { useUiStore } from "../../store/useUiStore";
 
 /**
- * The property search as a popup, styled like the login sheet. Mounted once
- * in App; opened through useUiStore.openSearch(tab, query).
+ * The property search as a popup, styled like the login sheet, shown only on
+ * /search — a plain white page (App hides the site chrome there). Mounted once
+ * in App; pages/Search opens it with the ?tab= / ?q= from the URL.
  */
 export default function SearchModal() {
   const open = useUiStore((s) => s.searchOpen);
@@ -17,11 +19,20 @@ export default function SearchModal() {
   const navigate = useNavigate();
   const { pathname } = useLocation();
 
-  // On /search the popup *is* the page, so dismissing it goes home.
+  const onSearchPage = pathname === "/search";
+
+  // Leaving /search (browser back, a link) takes the popup with it.
+  useEffect(() => {
+    if (open && !onSearchPage) close();
+  }, [open, onSearchPage, close]);
+
+  // The popup *is* the page, so dismissing it goes back where the visitor
+  // came from — or home when /search was opened directly.
   const dismiss = useCallback(() => {
     close();
-    if (pathname === "/search") navigate("/", { replace: true });
-  }, [close, navigate, pathname]);
+    if (window.history.state?.idx > 0) navigate(-1);
+    else navigate("/", { replace: true });
+  }, [close, navigate]);
 
   // While the phone-capture dialog sits on top, Escape belongs to it alone.
   const leadOpen = useRef(false);
@@ -43,47 +54,61 @@ export default function SearchModal() {
 
   return (
     <Modal
-      open={open}
+      open={open && onSearchPage}
       onClose={onEscapeOrBackdrop}
       size="xl"
+      // A floating card on phones too, like the login popup — not full screen.
+      fullHeight={false}
+      // Fixed height, no scroll area: the card is only as tall as the form,
+      // and open dropdowns spill past its edge instead of scrolling it.
+      scrollable={false}
+      // Centred on screen; a dropdown without room below it opens upward
+      // (see CategoryDropdown), so nothing runs off the bottom edge.
+      panelClassName="ring-1 ring-line"
       bare
       labelledBy="search-title"
-      backdropClassName={pathname === "/search" ? "bg-white" : undefined}
+      backdropClassName="bg-white"
     >
-      <div ref={dialogRef} className="flex min-h-full flex-col">
-        <div className="sticky top-0 z-30 flex items-start justify-between gap-3 border-b border-line bg-white px-4 py-4 sm:px-6">
-          <div>
-            <h3 id="search-title" className="text-lg font-extrabold tracking-tight text-ink sm:text-xl">
-              Find your property
-            </h3>
-            <p className="mt-0.5 text-xs text-ink-secondary sm:text-sm">
-              Search verified listings across every district of Tamil Nadu.
-            </p>
+      <div ref={dialogRef} className="flex flex-col">
+        {/* Red header in the login popup's style: gradient with soft
+            circles. Rounds and clips itself — the panel can't, as it stays
+            overflow-visible for the dropdowns. */}
+        <div className="relative overflow-hidden rounded-t-2xl bg-gradient-to-br from-red-600 via-red-700 to-red-900 px-5 py-3.5 text-white sm:px-6 sm:py-5">
+          <div className="pointer-events-none absolute -right-16 -top-20 h-48 w-48 rounded-full bg-white/10" aria-hidden="true" />
+          <div className="pointer-events-none absolute -bottom-24 right-28 h-40 w-40 rounded-full bg-rose-400/25" aria-hidden="true" />
+          <div className="pointer-events-none absolute -bottom-16 -left-10 h-36 w-36 rounded-full bg-white/[0.07]" aria-hidden="true" />
+
+          <div className="relative flex items-start justify-between gap-3 pr-8">
+            <div className="min-w-0">
+              <img src={logo} alt="Red House" className="h-7 w-24 object-contain object-left brightness-0 invert sm:h-8 sm:w-28" />
+              <h3 id="search-title" className="mt-1.5 text-base font-bold leading-snug text-white sm:text-lg">
+                Find your property
+              </h3>
+              <p className="mt-0.5 hidden text-sm leading-relaxed text-white/80 sm:block">
+                Search verified listings across every district of Tamil Nadu.
+              </p>
+            </div>
           </div>
           <button
             type="button"
             onClick={dismiss}
             aria-label="Close"
-            className="-mr-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-ink-secondary transition hover:bg-surface-muted"
+            className="absolute right-3 top-3 z-10 flex h-9 w-9 items-center justify-center rounded-full text-white/90 transition hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
-        {/* Bottom padding leaves room for the location dropdowns to open
-            without being cut off by the dialog edge. */}
-        <div className="pb-6 md:pb-28">
-          {/* Remount per opening so each search starts from the requested tab. */}
-          {open && (
-            <SearchPanel
-              key={`${tab}:${query}`}
-              initialTab={tab}
-              initialQ={query}
-              onNavigate={onNavigate}
-              onLeadModalChange={setLeadOpen}
-            />
-          )}
-        </div>
+        {/* Remount per opening so each search starts from the requested tab. */}
+        {open && (
+          <SearchPanel
+            key={`${tab}:${query}`}
+            initialTab={tab}
+            initialQ={query}
+            onNavigate={onNavigate}
+            onLeadModalChange={setLeadOpen}
+          />
+        )}
       </div>
     </Modal>
   );

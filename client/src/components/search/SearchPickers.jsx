@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Check, ChevronDown, Search, X } from "lucide-react";
-import { useDistrictRows } from "../../hooks/useMasterData";
+import { useDistrictRows, useProjectTypes } from "../../hooks/useMasterData";
 import { api } from "../../lib/api";
 import { cn } from "../../lib/cn";
 import { englishOf, tamilOf } from "../../lib/bilingual";
@@ -22,6 +22,9 @@ const SEARCH_THRESHOLD = 8;
 export function CategoryDropdown({ options, value, onChange, disabled, searchPlaceholder, label }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
+  // Opens upward when the space below the trigger can't hold the list but the
+  // space above can — fields low in the fixed /search popup, mainly on phones.
+  const [dropUp, setDropUp] = useState(false);
   const ref = useRef(null);
   const searchRef = useRef(null);
   const current = options.find((o) => o.value === value) || options[0];
@@ -67,7 +70,16 @@ export function CategoryDropdown({ options, value, onChange, disabled, searchPla
       )}
       <button
         type="button"
-        onClick={() => !disabled && (setOpen((v) => !v), setQuery(""))}
+        onClick={() => {
+          if (disabled) return;
+          if (!open && ref.current) {
+            const r = ref.current.getBoundingClientRect();
+            const below = window.innerHeight - r.bottom;
+            setDropUp(below < 300 && r.top > below);
+          }
+          setOpen((v) => !v);
+          setQuery("");
+        }}
         disabled={disabled}
         aria-haspopup="listbox"
         aria-expanded={open}
@@ -97,7 +109,10 @@ export function CategoryDropdown({ options, value, onChange, disabled, searchPla
         <ChevronDown className={cn("h-4 w-4 shrink-0 transition-transform", disabled ? "text-ink-muted/60" : "text-ink-secondary", open && "rotate-180 text-brand")} />
       </button>
       {open && !disabled && (
-        <div className="absolute left-0 top-full z-40 mt-2 w-full min-w-[220px] overflow-hidden rounded-xl border border-line bg-white shadow-pop">
+        <div className={cn(
+          "absolute left-0 z-40 w-full min-w-[220px] overflow-hidden rounded-xl border border-line bg-white shadow-pop",
+          dropUp ? "bottom-full mb-2" : "top-full mt-2"
+        )}>
           {showSearch && (
             <div className="flex items-center gap-2 border-b border-line px-3 py-2">
               <Search className="h-4 w-4 shrink-0 text-ink-muted" />
@@ -130,7 +145,9 @@ export function CategoryDropdown({ options, value, onChange, disabled, searchPla
               )}
             </div>
           )}
-          <div role="listbox" className="max-h-[320px] overflow-y-auto p-1">
+          {/* Capped by viewport height too, so a list opened low on a short
+              screen (the /search popup can't scroll) still fits in view. */}
+          <div role="listbox" className="max-h-[min(320px,40vh)] overflow-y-auto p-1">
           {visible.length === 0 && (
             <p className="px-3 py-4 text-center text-sm text-ink-muted">No matches found</p>
           )}
@@ -394,4 +411,25 @@ export function CategoryTypePicker({
       </div>
     </div>
   );
+}
+
+// Projects tab: the project type (Layout / Apartment) from the project_types
+// master. Apartments live only here — never as a Sell/Rent property type.
+// Value is the type name ("" = all), matching the `type` the results page
+// filters projects on.
+const PROJECT_TYPE_ORDER = ["layout", "apartment"];
+export function ProjectTypeDropdown({ value, onChange }) {
+  const rows = useProjectTypes();
+  const rank = (n) => {
+    const i = PROJECT_TYPE_ORDER.indexOf(String(n).toLowerCase());
+    return i === -1 ? PROJECT_TYPE_ORDER.length : i;
+  };
+  const options = [
+    { value: "", label: "All Projects", ta: "அனைத்து திட்டங்கள்" },
+    ...[...rows]
+      .filter((r) => r?.name)
+      .sort((a, b) => rank(a.name) - rank(b.name) || a.name.localeCompare(b.name))
+      .map((r) => ({ value: r.name, label: englishOf(r), ta: tamilOf(r) })),
+  ];
+  return <CategoryDropdown options={options} value={value || ""} onChange={onChange} />;
 }
