@@ -16,7 +16,6 @@ import { cn } from "../../lib/cn";
 import { usePropertyFacing } from "../../hooks/useMasterData";
 import NearbyAreasEditor from "./NearbyAreasEditor";
 import { useScrollToTop } from "../../hooks/useScrollToTop";
-import { withoutApartments } from "../../lib/searchMeta";
 
 const MIN_PHOTOS = 0;
 const MAX_PHOTOS = 5;
@@ -78,7 +77,7 @@ export default function SellRentWizard({ mode, onDone, onBack }) {
 
   useEffect(() => {
     api.get("/master/property-types", { category: f.category })
-      .then((rows) => setPropertyTypes(withoutApartments(rows)))
+      .then((rows) => setPropertyTypes(Array.isArray(rows) ? rows : []))
       .catch(() => setPropertyTypes([]));
   }, [f.category]);
 

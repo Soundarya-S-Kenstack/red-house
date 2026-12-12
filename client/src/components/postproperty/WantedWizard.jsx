@@ -13,7 +13,6 @@ import { cn } from "../../lib/cn";
 import { FURNISHING_OPTIONS, TENANT_TYPE_OPTIONS, bilingualLabel } from "../../lib/bilingual";
 import { useScrollToTop } from "../../hooks/useScrollToTop";
 import { isLandType } from "../../lib/format";
-import { withoutApartments } from "../../lib/searchMeta";
 import { emptyDraft, locationPayload, withDraft } from "../../lib/wantedLocations";
 
 
@@ -69,7 +68,7 @@ export default function WantedWizard({ onDone, onBack }) {
 
   useEffect(() => {
     api.get("/master/property-types", { category: f.category })
-      .then((rows) => setPropertyTypes(withoutApartments(rows)))
+      .then((rows) => setPropertyTypes(Array.isArray(rows) ? rows : []))
       .catch(() => setPropertyTypes([]));
   }, [f.category]);
 

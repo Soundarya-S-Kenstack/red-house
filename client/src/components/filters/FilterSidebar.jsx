@@ -5,7 +5,6 @@ import {
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { useDistricts, useProjectTypes, usePropertyTypes } from "../../hooks/useMasterData";
-import { withoutApartments } from "../../lib/searchMeta";
 import { useFiltersStore } from "../../store/useFiltersStore";
 import { api } from "../../lib/api";
 import { cn } from "../../lib/cn";
@@ -458,7 +457,7 @@ export default function FilterSidebar({ variant = "residential", className, hide
     // the residential set, and Sub-Property would silently stay empty.
     if (isProject) return;
     api.get("/master/property-types", { category: activeCategory })
-      .then((r) => setTypeRows(withoutApartments(r)))
+      .then((r) => setTypeRows(Array.isArray(r) ? r : []))
       .catch(() => setTypeRows([]));
   }, [activeCategory, isProject]);
 
