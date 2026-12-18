@@ -29,18 +29,20 @@ export default function ProjectTypeFlow({ initialType = "layout", renderLayout, 
             return (
               <button key={t.value} type="button" role="radio" aria-checked={active} onClick={() => setType(t.value)}
                 className={cn(
-                  "flex items-start gap-3 rounded-2xl border-2 p-3 sm:p-4 text-left transition",
+                  // Phones: icon above the text so the names get the card's full
+                  // width — beside a 36px icon a half-width card left ~85px and
+                  // the Tamil name broke mid-word.
+                  "flex flex-col items-start gap-2 rounded-xl border-2 p-3 text-left transition sm:flex-row sm:gap-3 sm:p-4",
                   active ? "border-blue-600 bg-blue-50" : "border-slate-200 bg-white hover:border-blue-300"
                 )}>
-                <span className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-xl",
+                <span className={cn("flex h-8 w-8 shrink-0 items-center justify-center rounded-lg sm:h-9 sm:w-9 sm:rounded-xl",
                   active ? "bg-blue-600 text-white" : "bg-slate-100 text-slate-600")}>
-                  <Icon className="h-5 w-5" />
+                  <Icon className="h-4 w-4 sm:h-5 sm:w-5" />
                 </span>
                 <span className="min-w-0">
-                  <span className="block font-extrabold text-slate-900">
-                    {t.label} <span lang="ta" className="text-xs font-semibold text-slate-500">{t.ta}</span>
-                  </span>
-                  <span className="mt-0.5 block text-xs text-slate-500">{t.hint}</span>
+                  <span className="block font-extrabold leading-tight text-slate-900">{t.label}</span>
+                  <span lang="ta" className="block whitespace-nowrap text-xs font-semibold text-slate-500">{t.ta}</span>
+                  <span className="mt-1 block text-xs leading-snug text-slate-500">{t.hint}</span>
                 </span>
               </button>
             );

@@ -1,4 +1,5 @@
 import { Link, useParams } from "react-router-dom";
+import ListingMap from "../components/common/ListingMap";
 import { useEffect, useMemo, useState } from "react";
 import * as LucideIcons from "lucide-react";
 import { Building2, Calendar, CheckCircle2, ChevronRight, Compass, Heart, Layers, MapPin, MessageSquare, Package, PiggyBank, Phone, Play, ShieldCheck, Wallet, XCircle } from "lucide-react";
@@ -231,8 +232,8 @@ export default function PropertyDetails() {
         </nav>
       </Container>
 
-      <Container className="mt-4 grid grid-cols-1 items-start gap-8 xl:grid-cols-[minmax(0,1fr)_360px]">
-        <div className="min-w-0 space-y-7">
+      <Container className="mt-3 grid grid-cols-1 items-start gap-5 sm:mt-4 sm:gap-8 xl:grid-cols-[minmax(0,1fr)_360px]">
+        <div className="min-w-0 space-y-4 sm:space-y-6">
           <section className="card p-4 sm:p-5">
             {/* Tags wrap on the left; the ID stays pinned top-right so it
                 lines up with the first row of tags at any width. */}
@@ -352,9 +353,9 @@ export default function PropertyDetails() {
           ) : p.listingType === "pg" && p.pg ? (
             <PgDetails pg={p.pg} />
           ) : isProject ? (
-            <section className="card p-5">
+            <section className="card p-4 sm:p-5">
               <h2 className="text-lg font-bold text-ink mb-4">Project Overview</h2>
-              <dl className="grid grid-cols-2 gap-4 text-sm sm:grid-cols-3">
+              <dl className={FACT_GRID}>
                 <Fact label="Project Type" value={p.type ? <BilingualField row={p} field="type" /> : null} />
                 <Fact label="Developer" value={p.builder} icon={<Building2 className="h-3.5 w-3.5" />} />
                 <Fact label="Sizes" value={formatArea(p.areaMin, p.areaMax, p.areaUnit)} />
@@ -373,9 +374,9 @@ export default function PropertyDetails() {
               </dl>
             </section>
           ) : (
-            <section className="card p-5">
+            <section className="card p-4 sm:p-5">
               <h2 className="text-lg font-bold text-ink mb-4">Overview</h2>
-              <dl className="grid grid-cols-2 gap-4 text-sm sm:grid-cols-3">
+              <dl className={FACT_GRID}>
                 <Fact label="Type" value={p.type ? <BilingualField row={p} field="type" /> : null} />
                 <Fact label="Sub-Category" value={p.subcategory ? <BilingualField row={p} field="subcategory" /> : null} />
                 <Fact
@@ -423,7 +424,7 @@ export default function PropertyDetails() {
           {isProject && p.towers?.length > 0 && <TowerDetails towers={p.towers} amenMap={amenMap} />}
 
           {amenityGroups.length > 0 && (
-            <section className="card p-5">
+            <section className="card p-4 sm:p-5">
               <h2 className="text-lg font-bold text-ink">Amenities</h2>
               <div className="mt-4 space-y-6">
                 {amenityGroups.map(({ group, label, items }) => (
@@ -471,7 +472,7 @@ export default function PropertyDetails() {
           {isProject && !p.towers?.length && <PlotMap project={p} canManage={canManagePlots} />}
 
         
-          <section className="card p-5">
+          <section className="card p-4 sm:p-5">
             <div className="mb-4">
               <h2 className="text-lg font-bold text-ink">
                 {wantedLocations.length > 1 ? `Preferred Locations (${wantedLocations.length})` : "Location & Neighborhood"}
@@ -548,15 +549,7 @@ export default function PropertyDetails() {
 
             {mapQuery && (
               <div className="mb-5 overflow-hidden rounded-xl border border-line">
-                <iframe
-                  title="Property location"
-                  src={`https://maps.google.com/maps?q=${mapQuery}&z=15&output=embed`}
-                  width="100%"
-                  height="280"
-                  style={{ border: 0 }}
-                  loading="lazy"
-                  referrerPolicy="no-referrer-when-downgrade"
-                />
+                <ListingMap lat={Number(p.mapLat)} lng={Number(p.mapLng)} />
               </div>
             )}
 
@@ -595,7 +588,7 @@ export default function PropertyDetails() {
             )}
           </section>
 
-          <section className="card p-5">
+          <section className="card p-4 sm:p-5">
             <h2 className="text-lg font-bold text-ink">About this {isProject ? "project" : "property"}</h2>
             <p className="mt-3 whitespace-pre-line text-sm leading-relaxed text-ink-secondary">{p.description || "No description provided."}</p>
           </section>
@@ -604,7 +597,7 @@ export default function PropertyDetails() {
               promoter. Saved since the project form first had it, but the
               page never showed it. */}
           {isProject && p.aboutUs?.trim() && (
-            <section className="card p-5">
+            <section className="card p-4 sm:p-5">
               <h2 className="flex items-center gap-2 text-lg font-bold text-ink">
                 <Building2 className="h-5 w-5 text-brand" />
                 {p.builder ? `About ${p.builder}` : "About the Developer"}
@@ -624,7 +617,7 @@ export default function PropertyDetails() {
         </div>
 
         <aside className="h-max space-y-4 xl:sticky xl:top-24">
-          <div className="card p-5">
+          <div id="listing-contact-card" className="card p-4 sm:p-5">
             <div className="text-xs uppercase tracking-wide text-ink-muted">{displayPrice.label}</div>
             <div className="mt-1 flex items-baseline flex-nowrap whitespace-nowrap text-2xl font-extrabold text-ink leading-tight overflow-hidden">
               <span className="truncate">{displayPrice.amount}</span>
@@ -699,6 +692,13 @@ export default function PropertyDetails() {
         </aside>
       </Container>
 
+      <MobileContactBar
+        price={displayPrice}
+        contactLinks={contactLinks}
+        onEnquiry={setEnquiry}
+        contactLabel={isProject ? "Contact Builder" : "Contact Owner"}
+      />
+
       <EnquiryModal
         open={enquiry !== null}
         onClose={() => setEnquiry(null)}
@@ -713,6 +713,71 @@ export default function PropertyDetails() {
 }
 
 /** "School & Colleges - 3 km" -> { place: "School & Colleges", distance: "3 KM" }. */
+/**
+ * Phones and tablets: price + Call + WhatsApp pinned above the bottom tab bar,
+ * because the contact card sits below every section in the single column.
+ * It shows only while that card is still further down the page, so it never
+ * covers the card itself or the footer once the visitor has scrolled past.
+ */
+function MobileContactBar({ price, contactLinks, onEnquiry, contactLabel }) {
+  const [show, setShow] = useState(false);
+
+  useEffect(() => {
+    const card = document.getElementById("listing-contact-card");
+    if (!card || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver(([e]) => {
+      setShow(!e.isIntersecting && e.boundingClientRect.top > 0);
+    });
+    io.observe(card);
+    return () => io.disconnect();
+  }, []);
+
+  const btn = "flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl px-3.5 text-sm font-bold transition active:scale-[0.98]";
+  return (
+    <div
+      className={cn(
+        // MobileNav (lg:hidden) is 55px tall; from lg up it's gone, and from
+        // xl the contact card is a sticky sidebar, so the bar isn't needed.
+        "fixed inset-x-0 bottom-[55px] z-20 border-t border-line bg-white/95 px-4 py-2.5 shadow-[0_-8px_24px_rgba(15,23,42,0.08)] backdrop-blur transition-transform duration-200 lg:bottom-0 xl:hidden",
+        show ? "translate-y-0" : "pointer-events-none translate-y-[calc(100%+60px)]"
+      )}
+      aria-hidden={!show}
+    >
+      <div className="mx-auto flex max-w-3xl items-center gap-3">
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-[10px] font-semibold uppercase tracking-wide text-ink-muted">{price.label}</div>
+          <div className="truncate text-base font-extrabold leading-tight text-ink">
+            {price.amount}
+            {price.suffix && <span className="ml-0.5 text-xs font-normal text-ink-muted">{price.suffix}</span>}
+          </div>
+        </div>
+        <div className="ml-auto flex shrink-0 gap-2">
+          {contactLinks?.tel ? (
+            <a href={contactLinks.tel} tabIndex={show ? 0 : -1} className={cn(btn, "bg-brand text-white hover:bg-brand-dark hover:text-white")}>
+              <Phone className="h-4 w-4" /> Call
+            </a>
+          ) : (
+            <button type="button" tabIndex={show ? 0 : -1} onClick={() => onEnquiry("contact")} className={cn(btn, "bg-brand text-white hover:bg-brand-dark")}>
+              <Phone className="h-4 w-4" /> <span className="max-w-[7rem] truncate">{contactLabel}</span>
+            </button>
+          )}
+          {contactLinks?.whatsapp ? (
+            <a href={contactLinks.whatsapp} target="_blank" rel="noopener noreferrer" tabIndex={show ? 0 : -1}
+              className={cn(btn, "border-2 border-[#25D366] bg-white text-[#128C4A] hover:bg-[#25D366] hover:text-white")}>
+              <MessageSquare className="h-4 w-4" /> WhatsApp
+            </a>
+          ) : (
+            <button type="button" tabIndex={show ? 0 : -1} onClick={() => onEnquiry("whatsapp")}
+              className={cn(btn, "border-2 border-[#25D366] bg-white text-[#128C4A] hover:bg-[#25D366] hover:text-white")}>
+              <MessageSquare className="h-4 w-4" /> WhatsApp
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function splitNearby(entry) {
   const m = String(entry).match(/^(.*?)\s+-\s+([\d.]+\s*(?:km|m))$/i);
   if (!m) return { place: String(entry).trim(), distance: null };
@@ -777,11 +842,11 @@ function VideoSection({ url, title, isProject }) {
 
 const UNIT_LABEL = { "1bhk": "1 BHK", "2bhk": "2 BHK", "3bhk": "3 BHK", "4bhk": "4 BHK", penthouse: "Penthouse" };
 
-/** Apartment project: one card per tower, one row per unit type. */
+/** Apartment project: one card per tower, one row per unit type and size. */
 function TowerDetails({ towers, amenMap }) {
   const sqft = (n) => (n ? `${Number(n).toLocaleString("en-IN")} sqft` : "—");
   return (
-    <section className="card p-5">
+    <section className="card p-4 sm:p-5">
       <h2 className="text-lg font-bold text-ink mb-4">Towers &amp; Units</h2>
       <div className="space-y-4">
         {towers.map((t) => (
@@ -791,10 +856,16 @@ function TowerDetails({ towers, amenMap }) {
               {t.totalFloors ? <div className="text-xs text-ink-muted">{t.totalFloors} floors</div> : null}
             </div>
             <div className="divide-y divide-line">
-              {(t.units || []).map((u) => (
-                <div key={u.type} className="px-4 py-3">
+              {(t.units || []).map((u, ui) => (
+                <div key={`${u.type}-${ui}`} className="px-4 py-3">
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
-                    <div className="font-semibold text-ink">{UNIT_LABEL[u.type] || u.type}</div>
+                    <div className="font-semibold text-ink">
+                      {UNIT_LABEL[u.type] || u.type}
+                      {/* A tower can list several sizes of one type — name each by its area. */}
+                      {t.units.filter((x) => x.type === u.type).length > 1 && (u.builtUpArea || u.carpetArea) ? (
+                        <span className="ml-1.5 text-sm font-medium text-ink-muted">· {sqft(u.builtUpArea || u.carpetArea)}</span>
+                      ) : null}
+                    </div>
                     {u.price ? (
                       <div className="text-base font-extrabold text-ink">
                         {formatINR(u.price)}
@@ -811,9 +882,9 @@ function TowerDetails({ towers, amenMap }) {
                     {u.availableFrom && <div><dt className="text-ink-muted">Available from</dt><dd className="font-semibold text-ink">{new Date(u.availableFrom).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}</dd></div>}
                     {u.loanAssistance && <div><dt className="text-ink-muted">Loan</dt><dd className="font-semibold text-ink">Assistance available</dd></div>}
                   </dl>
-                  {u.furniture?.length > 0 && (
+                  {[...(u.furniture || []), ...(u.amenities || [])].length > 0 && (
                     <div className="mt-2 flex flex-wrap gap-1.5">
-                      {u.furniture.map((c) => (
+                      {[...(u.furniture || []), ...(u.amenities || [])].map((c) => (
                         <span key={c} className="rounded-full bg-surface-muted px-2.5 py-1 text-xs font-medium text-ink-secondary">
                           {amenMap[c]?.label || c.replace(/^furn_/, "").replace(/_/g, " ")}
                         </span>
@@ -837,9 +908,9 @@ function JvDetails({ jv }) {
       ? <BilingualText pair={{ en: values.map((v) => jvLabel(kind, v)).join(", "), ta: values.map((v) => jvTa(kind, v)).filter(Boolean).join(", ") }} />
       : null;
   return (
-    <section className="card p-5">
+    <section className="card p-4 sm:p-5">
       <h2 className="text-lg font-bold text-ink mb-4">Joint Venture Overview</h2>
-      <dl className="grid grid-cols-2 gap-4 text-sm sm:grid-cols-3">
+      <dl className={FACT_GRID}>
         <Fact label="Property Type" value={pairs("landType", jv.landType ? [jv.landType] : [])} />
         <Fact label="Project Type" value={pairs("projectTypes", jv.projectTypes)} />
         <Fact label="Land Area" value={formatLandArea(jv)} />
@@ -861,9 +932,9 @@ function PgDetails({ pg }) {
       : null;
   return (
     <>
-      <section className="card p-5">
+      <section className="card p-4 sm:p-5">
         <h2 className="text-lg font-bold text-ink mb-4">PG / Hostel Overview</h2>
-        <dl className="grid grid-cols-2 gap-4 text-sm sm:grid-cols-3">
+        <dl className={FACT_GRID}>
           <Fact label="PG For" value={pairs("pgFor", pg.pgFor)} />
           <Fact label="Best Suited For" value={pairs("suitedFor", pg.suitedFor)} />
           <Fact label="Food" value={pg.food?.available ? (pairs("meals", pg.food.meals) || "Provided") : "Not provided"} />
@@ -873,7 +944,7 @@ function PgDetails({ pg }) {
         </dl>
       </section>
       {pg.sharing?.length > 0 && (
-        <section className="card p-5">
+        <section className="card p-4 sm:p-5">
           <h2 className="text-lg font-bold text-ink mb-4">Sharing Options</h2>
           <div className="space-y-3">
             {pg.sharing.map((s) => (
@@ -905,12 +976,76 @@ function PgDetails({ pg }) {
   );
 }
 
-function Fact({ label, value, icon }) {
+/** Overview grid: two columns on phones, three from md. Rows split by hairlines. */
+const FACT_GRID = "grid grid-cols-2 gap-x-4 gap-y-5 md:grid-cols-3";
+
+/* Tinted icon tiles for the facts, so each reads at a glance. */
+const TONES = {
+  blue: "bg-blue-50 text-blue-600 ring-blue-100",
+  emerald: "bg-emerald-50 text-emerald-600 ring-emerald-100",
+  amber: "bg-amber-50 text-amber-600 ring-amber-100",
+  violet: "bg-violet-50 text-violet-600 ring-violet-100",
+  rose: "bg-rose-50 text-rose-600 ring-rose-100",
+  cyan: "bg-cyan-50 text-cyan-600 ring-cyan-100",
+  orange: "bg-orange-50 text-orange-600 ring-orange-100",
+  teal: "bg-teal-50 text-teal-600 ring-teal-100",
+  indigo: "bg-indigo-50 text-indigo-600 ring-indigo-100",
+  slate: "bg-slate-100 text-slate-600 ring-slate-200",
+};
+
+/** Icon + tone per fact label; unknown labels fall back to a neutral dot. */
+const FACT_ICONS = {
+  "Type": ["Home", "blue"],
+  "Property Type": ["Home", "blue"],
+  "Project Type": ["Building2", "blue"],
+  "Sub-Category": ["Tags", "indigo"],
+  "Area": ["Maximize2", "teal"],
+  "Sizes": ["Maximize2", "teal"],
+  "Land Area": ["LandPlot", "teal"],
+  "Total Land Area": ["LandPlot", "teal"],
+  "Dimensions (L × W)": ["Ruler", "cyan"],
+  "Facing": ["Compass", "orange"],
+  "Furnishing": ["Sofa", "violet"],
+  "Possession Status": ["KeyRound", "emerald"],
+  "Possession": ["CalendarCheck", "emerald"],
+  "Age of Property": ["Hourglass", "amber"],
+  "Maintenance": ["Wrench", "slate"],
+  "RERA": ["ShieldCheck", "emerald"],
+  "Developer": ["HardHat", "orange"],
+  "Unit Price": ["IndianRupee", "rose"],
+  "Price / Cent": ["Calculator", "rose"],
+  "Price / sqft": ["Calculator", "rose"],
+  "Total Units": ["Building", "indigo"],
+  "Available Units": ["DoorOpen", "emerald"],
+  "Launch Date": ["CalendarDays", "violet"],
+  "Payment Plan": ["Wallet", "amber"],
+  "Home Loan": ["PiggyBank", "rose"],
+  "JV Terms": ["Handshake", "indigo"],
+  "Built-up Share (Owner : Developer)": ["PieChart", "violet"],
+  "Profit Share (Owner : Developer)": ["Percent", "rose"],
+  "Road Width": ["Route", "slate"],
+  "Landmark": ["MapPin", "orange"],
+  "PG For": ["Users", "blue"],
+  "Best Suited For": ["UserCheck", "violet"],
+  "Food": ["Utensils", "orange"],
+  "Common Access": ["Sofa", "teal"],
+  "No. of Beds": ["BedDouble", "indigo"],
+  "Available Beds": ["BedSingle", "emerald"],
+};
+
+function Fact({ label, value }) {
   if (value === null || value === undefined || value === "" || value === "-") return null;
+  const [iconName, tone] = FACT_ICONS[label] || ["Circle", "slate"];
+  const Icon = LucideIcons[iconName] || LucideIcons.Circle;
   return (
-    <div>
-      <div className="flex items-center gap-1 text-xs uppercase tracking-wide text-ink-muted">{icon}{label}</div>
-      <div className="mt-1 text-sm font-medium text-ink">{value}</div>
+    <div className="flex min-w-0 items-start gap-2.5 sm:gap-3">
+      <span className={cn("flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ring-1 sm:h-9 sm:w-9 sm:rounded-xl", TONES[tone])}>
+        <Icon className="h-4 w-4 sm:h-[18px] sm:w-[18px]" strokeWidth={2.2} />
+      </span>
+      <div className="min-w-0">
+        <dt className="text-xs text-ink-muted">{label}</dt>
+        <dd className="mt-0.5 break-words text-sm font-semibold leading-snug text-ink">{value}</dd>
+      </div>
     </div>
   );
 }

@@ -17,6 +17,8 @@ import {
   JV_PROJECT_TYPES, JV_LAND_TYPES, JV_TERMS, JV_AREA_UNITS, JV_ROAD_UNITS,
   jvLabel, jvTermsText, formatLandArea, formatRoadWidth, shareRatio,
 } from "../../lib/jv";
+import { FormBlock, WIZARD_CARD, WIZARD_HEADER, WIZARD_BODY, WIZARD_STEP, WIZARD_FOOTER } from "./WizardShell";
+import { forEdit, seedJv } from "../../lib/editSeed";
 
 const MAX_PHOTOS = 10;
 const MOBILE = /^[6-9]\d{9}$/;
@@ -62,9 +64,13 @@ const validPct = (v) => v === "" || (Number(v) > 0 && Number(v) < 100);
  *   Step 3: Photos, video URL, description
  *   Step 4: Contact + WhatsApp, review and publish
  */
-export default function JvWizard({ onDone, onBack }) {
+export default function JvWizard({ onDone, onBack, existing }) {
   const [step, setStep] = useState(0);
-  const [f, setF] = useState(emptyForm);
+  const [f, setF] = useState(() => (existing ? seedJv(existing, emptyForm) : emptyForm));
+  // Edit mode (My Listings → Edit): same form, filled from the listing, saved
+  // with PUT. forEdit turns "left empty" into an explicit clear.
+  const isEdit = !!existing;
+  const save = (path, body) => (isEdit ? api.put(`${path}/${existing.id}`, forEdit(body)) : api.post(path, body));
   const [submitting, setSubmitting] = useState(false);
   const toast = useUiStore((s) => s.showToast);
   const set = (k, v) => setF((s) => ({ ...s, [k]: v }));
@@ -142,7 +148,7 @@ export default function JvWizard({ onDone, onBack }) {
     if (errors.length) { toast(errors.join(" • "), "danger"); return; }
     setSubmitting(true);
     try {
-      const created = await api.post("/properties", {
+      const created = await save("/properties", {
         listingType: "jv",
         title: f.title.trim() || autoTitle(),
         district: f.district, city: f.city, locality: f.locality || undefined,
@@ -166,18 +172,18 @@ export default function JvWizard({ onDone, onBack }) {
   const draft = jvDraft();
 
   return (
-    <div ref={scrollAnchor} className="max-w-4xl mx-auto space-y-4 sm:space-y-6 pb-20">
-      <div className="rounded-none sm:rounded-3xl border-0 sm:border border-slate-200/80 bg-white shadow-none sm:shadow-xl sm:shadow-slate-900/5 overflow-hidden">
-        <div className="border-b border-slate-100 bg-gradient-to-r from-emerald-50/60 via-white to-emerald-50/40 p-4 sm:p-8">
+    <div ref={scrollAnchor} className="max-w-4xl mx-auto space-y-4 pb-10 sm:pb-16">
+      <div className={WIZARD_CARD}>
+        <div className={WIZARD_HEADER}>
           <div className="text-xs font-bold uppercase tracking-wider text-emerald-700">Step {step + 1} of {steps.length}</div>
-          <h2 className="mt-1 text-xl sm:text-2xl font-extrabold text-slate-900">{steps[step]}</h2>
+          <h2 className="mt-1 text-lg sm:text-xl font-extrabold text-slate-900">{steps[step]}</h2>
         </div>
 
-        <div className="p-4 sm:p-8 space-y-6 sm:space-y-8">
+        <div className={WIZARD_BODY}>
           <AgentDetailsStep value={f.agent} onChange={(v) => set("agent", v)} />
           {step === 0 && (
-            <div className="space-y-8">
-              <FormBlock icon={MapPin} title="Location & Google Map">
+            <div className={WIZARD_STEP}>
+              <FormBlock tint="emerald" icon={MapPin} title="Location & Google Map">
                 <div className="space-y-4">
                   <LocationSelects value={f} onChange={(patch) => setF((s) => ({ ...s, ...patch }))} />
                   <div className="grid gap-4 pt-3 border-t border-slate-100 sm:grid-cols-2">
@@ -196,7 +202,7 @@ export default function JvWizard({ onDone, onBack }) {
                 </div>
               </FormBlock>
 
-              <FormBlock icon={LandPlot} title="Land">
+              <FormBlock tint="emerald" icon={LandPlot} title="Land">
                 <div className="space-y-5">
                   <ChipGroup label="Property type *" options={JV_LAND_TYPES} selected={f.landType ? [f.landType] : []}
                     onToggle={(v) => set("landType", v)} />
@@ -213,12 +219,12 @@ export default function JvWizard({ onDone, onBack }) {
                 </div>
               </FormBlock>
 
-              <FormBlock icon={Building} title="Project type">
+              <FormBlock tint="emerald" icon={Building} title="Project type">
                 <ChipGroup label="What can be developed? * (pick all that apply)" options={JV_PROJECT_TYPES}
                   selected={f.projectTypes} onToggle={(v) => set("projectTypes", toggleIn(f.projectTypes, v))} />
               </FormBlock>
 
-              <FormBlock icon={FileText} title="Listing title (optional)">
+              <FormBlock tint="emerald" icon={FileText} title="Listing title (optional)">
                 <Input value={f.title} onChange={(e) => set("title", e.target.value)} maxLength={200}
                   placeholder={autoTitle() || "e.g. 3 Acre land for JV near Ring Road"} />
                 <p className="mt-1 text-xs text-slate-500">Leave blank to use the suggestion shown.</p>
@@ -227,8 +233,8 @@ export default function JvWizard({ onDone, onBack }) {
           )}
 
           {step === 1 && (
-            <div className="space-y-8">
-              <FormBlock icon={Handshake} title="JV terms">
+            <div className={WIZARD_STEP}>
+              <FormBlock tint="emerald" icon={Handshake} title="JV terms">
                 <div className="space-y-5">
                   <ChipGroup label="Terms offered * (pick all that apply)" options={JV_TERMS} selected={f.terms}
                     onToggle={(v) => set("terms", toggleIn(f.terms, v))} />
@@ -243,7 +249,7 @@ export default function JvWizard({ onDone, onBack }) {
                 </div>
               </FormBlock>
 
-              <FormBlock icon={Route} title="Road width">
+              <FormBlock tint="emerald" icon={Route} title="Road width">
                 <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 sm:max-w-md">
                   <Input type="number" min={0} step="any" value={f.roadWidth} placeholder="e.g. 30"
                     aria-label="Road width" onChange={(e) => set("roadWidth", e.target.value)} />
@@ -256,14 +262,14 @@ export default function JvWizard({ onDone, onBack }) {
           )}
 
           {step === 2 && (
-            <div className="space-y-8">
-              <FormBlock icon={Camera} title={`Photos (up to ${MAX_PHOTOS})`}>
+            <div className={WIZARD_STEP}>
+              <FormBlock tint="emerald" icon={Camera} title={`Photos (up to ${MAX_PHOTOS})`}>
                 <ImageUploader images={f.images} onChange={(v) => set("images", v)} min={0} max={MAX_PHOTOS} />
               </FormBlock>
-              <FormBlock icon={PlayCircle} title="Video URL (YouTube)">
+              <FormBlock tint="emerald" icon={PlayCircle} title="Video URL (YouTube)">
                 <Input value={f.videoUrl} onChange={(e) => set("videoUrl", e.target.value)} placeholder="https://youtube.com/watch?v=..." />
               </FormBlock>
-              <FormBlock icon={FileText} title="Description">
+              <FormBlock tint="emerald" icon={FileText} title="Description">
                 <textarea value={f.description} onChange={(e) => set("description", e.target.value)} rows={6}
                   placeholder="Soil / approval status, patta details, nearby roads and landmarks, expectations from the developer…"
                   className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none" />
@@ -272,10 +278,10 @@ export default function JvWizard({ onDone, onBack }) {
           )}
 
           {step === 3 && (
-            <div className="space-y-8">
+            <div className={WIZARD_STEP}>
 
 
-              <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+              <div className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5 shadow-sm">
                 <h4 className="text-xs font-extrabold uppercase tracking-widest text-slate-400 mb-4">Review</h4>
                 <dl className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
                   {[
@@ -300,10 +306,10 @@ export default function JvWizard({ onDone, onBack }) {
                 </dl>
               </div>
 
-              <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-5 flex items-start gap-4 shadow-sm">
+              <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-4 flex items-start gap-3">
                 <Shield className="w-6 h-6 text-emerald-700 shrink-0 mt-0.5" />
                 <div>
-                  <h4 className="text-base font-extrabold text-emerald-950">Ready to Publish?</h4>
+                  <h4 className="text-base font-extrabold text-emerald-950">{isEdit ? "Ready to save?" : "Ready to Publish?"}</h4>
                   <p className="text-xs text-emerald-800 mt-1 leading-relaxed">
                     Your joint venture goes live to builders and developers as soon as you publish it.
                   </p>
@@ -313,7 +319,7 @@ export default function JvWizard({ onDone, onBack }) {
           )}
         </div>
 
-        <div className="border-t border-slate-100 bg-slate-50 px-4 sm:px-8 py-3 sm:py-5 flex flex-wrap items-center justify-between gap-3 sm:gap-4">
+        <div className={WIZARD_FOOTER}>
           <button type="button" onClick={prev}
             className="inline-flex items-center gap-2 h-10 sm:h-11 px-3.5 sm:px-5 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-bold text-slate-700 hover:bg-slate-100 transition shadow-sm">
             <ArrowLeft className="w-4 h-4" /> {step === 0 ? "Back" : "Previous"}
@@ -321,7 +327,7 @@ export default function JvWizard({ onDone, onBack }) {
           {step === steps.length - 1 ? (
             <button type="button" onClick={submit} disabled={submitting}
               className="inline-flex items-center gap-2 h-11 sm:h-12 px-4 sm:px-8 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm sm:text-base font-extrabold shadow-lg shadow-emerald-600/25 transition disabled:opacity-60">
-              {submitting ? <><Loader2 className="w-5 h-5 animate-spin" /> Publishing…</> : <>Publish JV <ArrowRight className="w-5 h-5" /></>}
+              {submitting ? <><Loader2 className="w-5 h-5 animate-spin" /> Publishing…</> : <>{isEdit ? "Save Changes" : "Publish JV"} <ArrowRight className="w-5 h-5" /></>}
             </button>
           ) : (
             <button type="button" onClick={next}
@@ -373,16 +379,3 @@ function ChipGroup({ label, options, selected, onToggle }) {
   );
 }
 
-function FormBlock({ icon: Icon, title, children }) {
-  return (
-    <div className="rounded-2xl border border-slate-200/90 bg-white p-4 sm:p-6 shadow-sm space-y-4">
-      <div className="flex items-center gap-3 sm:gap-3.5 pb-4 border-b border-slate-100">
-        <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0 border border-emerald-100">
-          <Icon className="w-4 h-4 sm:w-5 sm:h-5" />
-        </div>
-        <h3 className="text-sm sm:text-base font-bold text-slate-900 min-w-0">{title}</h3>
-      </div>
-      <div>{children}</div>
-    </div>
-  );
-}

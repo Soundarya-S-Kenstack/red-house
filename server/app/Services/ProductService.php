@@ -15,7 +15,7 @@ use App\Repositories\PublicIdRepository;
 /**
  * Product Posting Flow: Category/Subcategory -> Product Details (name,
  * brand, description, condition) -> Images -> Features (key/value) ->
- * Pricing (price, discount, unit) -> Review -> Publish (status=active).
+ * Pricing (price, discount, unit) -> Items (name + price, any number) -> Review -> Publish (status=active).
  */
 class ProductService
 {
@@ -108,6 +108,9 @@ class ProductService
             if (!empty($data['features'])) {
                 $this->products->replaceFeatures($productId, $data['features']);
             }
+            if (!empty($data['items']) && is_array($data['items'])) {
+                $this->products->replaceItems($productId, $data['items']);
+            }
         });
 
         $mapped = $this->mapRow($this->products->findBySlugWithRelations($slug));
@@ -150,6 +153,9 @@ class ProductService
         }
         if (array_key_exists('features', $data)) {
             $this->products->replaceFeatures($productId, $data['features']);
+        }
+        if (array_key_exists('items', $data) && is_array($data['items'])) {
+            $this->products->replaceItems($productId, $data['items']);
         }
         $row = $this->products->find($productId);
         return $this->mapRow($this->products->findBySlugWithRelations($row['slug']));
@@ -216,6 +222,7 @@ class ProductService
             'localityTa' => $this->ta($row, 'area_name_ta'),
             'images' => $row['_images'] ?? [],
             'features' => $row['_features'] ?? [],
+            'items' => $row['_items'] ?? [],
             'agentId' => $row['agent_id'] !== null ? (int) $row['agent_id'] : null,
             'userId' => (int) $row['user_id'],
             'status' => $row['status'],

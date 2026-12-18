@@ -15,6 +15,8 @@ import { useProjectTypes } from "../../hooks/useMasterData";
 import { PROJECT_POSSESSION_OPTIONS, bilingualLabel } from "../../lib/bilingual";
 import NearbyAreasEditor from "./NearbyAreasEditor";
 import { useScrollToTop } from "../../hooks/useScrollToTop";
+import { FormBlock, WIZARD_CARD, WIZARD_HEADER, WIZARD_BODY, WIZARD_STEP, WIZARD_FOOTER } from "./WizardShell";
+import { forEdit, seedLayout } from "../../lib/editSeed";
 
 const MAX_PHOTOS = 10;
 
@@ -55,12 +57,16 @@ const emptyForm = {
  *   Step 3: Extras & Description (loan available, description last)
  *   Step 4: Channel Partner Details + Review
  */
-export default function ProjectWizard({ onDone, onBack, lockedType }) {
+export default function ProjectWizard({ onDone, onBack, lockedType, existing }) {
   const [step, setStep] = useState(0);
   const projectTypes = useProjectTypes();
   // Opened from ProjectTypeFlow the type was already picked there ("Layout"),
   // so the field is shown read-only instead of as a second picker.
-  const [f, setF] = useState(() => (lockedType ? { ...emptyForm, type: lockedType } : emptyForm));
+  const [f, setF] = useState(() => (existing ? seedLayout(existing, emptyForm) : lockedType ? { ...emptyForm, type: lockedType } : emptyForm));
+  // Edit mode (My Listings → Edit): same form, filled from the listing, saved
+  // with PUT. forEdit turns "left empty" into an explicit clear.
+  const isEdit = !!existing;
+  const save = (path, body) => (isEdit ? api.put(`${path}/${existing.id}`, forEdit(body)) : api.post(path, body));
   const [submitting, setSubmitting] = useState(false);
   const toast = useUiStore((s) => s.showToast);
   const set = (k, v) => setF((s) => ({ ...s, [k]: v }));
@@ -119,7 +125,7 @@ export default function ProjectWizard({ onDone, onBack, lockedType }) {
     if (errors.length) { toast(errors.join(" • "), "danger"); return; }
     setSubmitting(true);
     try {
-      const created = await api.post("/projects", {
+      const created = await save("/projects", {
         title: f.title,
         type: f.type,
         builder: f.builder.trim() || undefined,
@@ -155,17 +161,17 @@ export default function ProjectWizard({ onDone, onBack, lockedType }) {
   };
 
   return (
-    <div ref={scrollAnchor} className="max-w-4xl mx-auto space-y-4 sm:space-y-6 pb-20">
-      <div className="rounded-none sm:rounded-3xl border-0 sm:border border-slate-200/80 bg-white shadow-none sm:shadow-xl sm:shadow-slate-900/5 overflow-hidden">
+    <div ref={scrollAnchor} className="max-w-4xl mx-auto space-y-4 pb-10 sm:pb-16">
+      <div className={WIZARD_CARD}>
 
-        <div className="border-b border-slate-100 bg-gradient-to-r from-blue-50/60 via-white to-blue-50/40 p-4 sm:p-8">
-          <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900">{steps[step]}</h2>
+        <div className={WIZARD_HEADER}>
+          <h2 className="text-lg sm:text-xl font-extrabold text-slate-900">{steps[step]}</h2>
         </div>
 
-        <div className="p-4 sm:p-8 space-y-6 sm:space-y-8">
+        <div className={WIZARD_BODY}>
           <AgentDetailsStep value={f.agent} onChange={(v) => set("agent", v)} />
           {step === 0 && (
-            <div className="space-y-8">
+            <div className={WIZARD_STEP}>
               <FormBlock icon={Building2} title="Project Basics">
                 <div className="grid gap-4 sm:grid-cols-2">
                   <Input label="Project Title *" value={f.title} onChange={(e) => set("title", e.target.value)} />
@@ -233,7 +239,15 @@ export default function ProjectWizard({ onDone, onBack, lockedType }) {
                   </div>
                   <div className="pt-3 border-t border-slate-100">
                     <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">Individual Sites</label>
-                    <PlotRowsEditor plots={f.plots} onChange={(v) => set("plots", v)} />
+                    {isEdit ? (
+                      // Saved sites are edited on the project page's plot map
+                      // (add / edit / mark sold), not resent from here.
+                      <p className="rounded-lg border border-dashed border-slate-300 bg-slate-50 px-3 py-2.5 text-sm text-slate-600">
+                        Add, edit or mark sites sold from the <b>plot map</b> on your project's page.
+                      </p>
+                    ) : (
+                      <PlotRowsEditor plots={f.plots} onChange={(v) => set("plots", v)} />
+                    )}
                   </div>
                 </div>
               </FormBlock>
@@ -241,7 +255,7 @@ export default function ProjectWizard({ onDone, onBack, lockedType }) {
           )}
 
           {step === 1 && (
-            <div className="space-y-8">
+            <div className={WIZARD_STEP}>
               <FormBlock icon={Camera} title={`Project Photos (up to ${MAX_PHOTOS})`}>
                 <ImageUploader
                   images={f.images}
@@ -263,7 +277,7 @@ export default function ProjectWizard({ onDone, onBack, lockedType }) {
           )}
 
           {step === 2 && (
-            <div className="space-y-8">
+            <div className={WIZARD_STEP}>
               <FormBlock icon={IndianRupee} title="Financing">
                 <label className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 cursor-pointer hover:border-blue-300">
                   <input type="checkbox" checked={f.loanAvailable} onChange={(e) => set("loanAvailable", e.target.checked)} className="w-5 h-5 rounded border-slate-300 text-blue-600 focus:ring-blue-500" />
@@ -292,9 +306,9 @@ export default function ProjectWizard({ onDone, onBack, lockedType }) {
           )}
 
           {step === 3 && (
-            <div className="space-y-8">
+            <div className={WIZARD_STEP}>
 
-              <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+              <div className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5 shadow-sm">
                 <h4 className="text-xs font-extrabold uppercase tracking-widest text-slate-400 mb-4">Review</h4>
                 <dl className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
                   {[
@@ -320,10 +334,10 @@ export default function ProjectWizard({ onDone, onBack, lockedType }) {
                 </dl>
               </div>
 
-              <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-5 flex items-start gap-4 shadow-sm">
+              <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-4 flex items-start gap-3">
                 <Shield className="w-6 h-6 text-emerald-700 shrink-0 mt-0.5" />
                 <div>
-                  <h4 className="text-base font-extrabold text-emerald-950">Ready to Publish?</h4>
+                  <h4 className="text-base font-extrabold text-emerald-950">{isEdit ? "Ready to save?" : "Ready to Publish?"}</h4>
                   <p className="text-xs text-emerald-800 mt-1 leading-relaxed">
                     Please double-check the project details. Your project goes live to buyers as soon as you publish it.
                   </p>
@@ -333,7 +347,7 @@ export default function ProjectWizard({ onDone, onBack, lockedType }) {
           )}
         </div>
 
-        <div className="border-t border-slate-100 bg-slate-50 px-4 sm:px-8 py-3 sm:py-5 flex flex-wrap items-center justify-between gap-3 sm:gap-4">
+        <div className={WIZARD_FOOTER}>
           <button type="button" onClick={prev}
             className="inline-flex items-center gap-2 h-10 sm:h-11 px-3.5 sm:px-5 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-bold text-slate-700 hover:bg-slate-100 transition shadow-sm">
             <ArrowLeft className="w-4 h-4" /> {step === 0 ? "Back" : "Previous"}
@@ -341,7 +355,7 @@ export default function ProjectWizard({ onDone, onBack, lockedType }) {
           {step === steps.length - 1 ? (
             <button type="button" onClick={submit} disabled={submitting}
               className="inline-flex items-center gap-2 h-11 sm:h-12 px-4 sm:px-8 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm sm:text-base font-extrabold shadow-lg shadow-emerald-600/25 transition disabled:opacity-60">
-              {submitting ? <><Loader2 className="w-5 h-5 animate-spin" /> Publishing•</> : <>Publish Project <ArrowRight className="w-5 h-5" /></>}
+              {submitting ? <><Loader2 className="w-5 h-5 animate-spin" /> Saving…</> : <>{isEdit ? "Save Changes" : "Publish Project"} <ArrowRight className="w-5 h-5" /></>}
             </button>
           ) : (
             <button type="button" onClick={next}
@@ -355,16 +369,3 @@ export default function ProjectWizard({ onDone, onBack, lockedType }) {
   );
 }
 
-function FormBlock({ icon: Icon, title, children }) {
-  return (
-    <div className="rounded-2xl border border-slate-200/90 bg-white p-4 sm:p-6 shadow-sm space-y-4">
-      <div className="flex items-center gap-3 sm:gap-3.5 pb-4 border-b border-slate-100">
-        <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 border border-blue-100">
-          <Icon className="w-4 h-4 sm:w-5 sm:h-5" />
-        </div>
-        <h3 className="text-sm sm:text-base font-bold text-slate-900 min-w-0">{title}</h3>
-      </div>
-      <div>{children}</div>
-    </div>
-  );
-}

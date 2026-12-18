@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Pencil, Share2, Trash2, Plus, Eye, ExternalLink, Search, SlidersHorizontal, X } from "lucide-react";
 import { api, ApiError } from "../../lib/api";
 import { useUiStore } from "../../store/useUiStore";
@@ -9,7 +9,6 @@ import {
   PageHeader, StatusBadge, TableCard, Thead, Th, Tbody, Tr, Td, DataState, Select
 } from "../../components/admin/ui";
 import Button from "../../components/common/Button";
-import QuickEditModal from "../../components/dashboard/QuickEditModal";
 import { IS_PHONE, fetchShareFiles, listingPageUrl, listingShareText, sendListingToMyWhatsApp, shareFilesWithPoster, shareListing } from "../../lib/listingShare";
 import Modal from "../../components/common/Modal";
 import ProductServiceForm from "../../components/admin/ProductServiceForm";
@@ -75,6 +74,13 @@ function displayPrice(item) {
 export default function AgentListings({ lockedKind } = {}) {
   const [rows, setRows] = useState(undefined);
   const [editing, setEditing] = useState(null);
+  const navigate = useNavigate();
+  // Properties and projects open the same form they were posted with, every
+  // field editable; products and services edit in the modal below.
+  const edit = (item) =>
+    item.listingKind === "property" || item.listingKind === "project"
+      ? navigate(`/edit-listing/${item.listingKind}/${item.slug}`)
+      : setEditing(item);
   const [amenityLabels, setAmenityLabels] = useState({});
   const [posting, setPosting] = useState(null); // "property" | "project" | null
   const [params, setParams] = useSearchParams();
@@ -294,7 +300,7 @@ export default function AgentListings({ lockedKind } = {}) {
                 <Td className="text-right">
                   <div className="inline-flex gap-1">
                     <Button variant="outline" size="sm" leftIcon={<Share2 className="w-3.5 h-3.5" />} onClick={() => share(item)}>Share</Button>
-                    <Button variant="outline" size="sm" leftIcon={<Pencil className="w-3.5 h-3.5" />} onClick={() => setEditing(item)}>Edit</Button>
+                    <Button variant="outline" size="sm" leftIcon={<Pencil className="w-3.5 h-3.5" />} onClick={() => edit(item)}>Edit</Button>
                     <Button variant="outline" size="sm" leftIcon={<Trash2 className="w-3.5 h-3.5" />} className="text-danger" onClick={() => remove(item)}>Delete</Button>
                   </div>
                 </Td>
@@ -307,8 +313,8 @@ export default function AgentListings({ lockedKind } = {}) {
       {/* Products and services get the full compact form (images, specs,
           pricing plans — the same one /post-product, /post-service and the
           super-admin modal use), so an agent can edit every column they were
-          allowed to fill in. QuickEditModal only ever reached title, price and
-          description. Property/project keep the quick editor. */}
+          allowed to fill in. Properties and projects open their full posting
+          form on /edit-listing (see edit() above). */}
       {editing && (editing.listingKind === "product" || editing.listingKind === "service") ? (
         <Modal
           open
@@ -323,15 +329,6 @@ export default function AgentListings({ lockedKind } = {}) {
             onDone={() => { setEditing(null); loadListings(); }}
           />
         </Modal>
-      ) : editing ? (
-        <QuickEditModal
-          item={editing}
-          onClose={() => setEditing(null)}
-          onSaved={(updated) => {
-            setRows((s) => s.map((l) => (l.id === editing.id && l.listingKind === editing.listingKind ? { ...l, ...updated } : l)));
-            setEditing(null);
-          }}
-        />
       ) : null}
 
       <AgentListingFormModal

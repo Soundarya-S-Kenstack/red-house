@@ -51,6 +51,7 @@ const NotFound = lazy(() => import("./pages/NotFound"));
 
 const AgentDashboard = lazy(() => import("./pages/agent/AgentDashboard"));
 const AgentListings  = lazy(() => import("./pages/agent/AgentListings"));
+const EditListing    = lazy(() => import("./pages/EditListing"));
 const AgentEnquiries = lazy(() => import("./pages/agent/AgentEnquiries"));
 const AgentReport    = lazy(() => import("./pages/agent/AgentReport"));
 const AgentSettings  = lazy(() => import("./pages/agent/AgentSettings"));
@@ -108,6 +109,7 @@ export const router = createBrowserRouter([
       { path: "post-apartment", element: <Navigate to="/post-project?type=apartment" replace /> },
       { path: "post-pg", handle: { title: "Post PG / Hostel" }, element: <RequireAgent>{wrap(PostPg)}</RequireAgent> },
       { path: "post-jv", handle: { title: "Post Joint Venture" }, element: <RequireAgent>{wrap(PostJv)}</RequireAgent> },
+      { path: "edit-listing/:kind/:slug", handle: { title: "Edit Listing" }, element: <RequireAgent>{wrap(EditListing)}</RequireAgent> },
       { path: "post-product", handle: { title: "Sell a Product" }, element: <RequireAgent>{wrap(PostProduct)}</RequireAgent> },
       { path: "post-service", handle: { title: "List a Service" }, element: <RequireAgent>{wrap(PostService)}</RequireAgent> },
       { path: "dashboard/*", element: <Navigate to="/" replace /> },

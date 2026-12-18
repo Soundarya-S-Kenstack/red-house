@@ -51,8 +51,8 @@ export default function ProductDetails() {
         </nav>
       </Container>
 
-      <Container className="mt-4 grid grid-cols-1 items-start gap-8 lg:grid-cols-[minmax(0,1fr)_360px]">
-        <div className="min-w-0 space-y-6">
+      <Container className="mt-3 grid grid-cols-1 items-start gap-5 sm:mt-4 sm:gap-8 lg:grid-cols-[minmax(0,1fr)_360px]">
+        <div className="min-w-0 space-y-4 sm:space-y-6">
           <section className="card p-4 sm:p-5">
             <div className="flex flex-wrap items-center gap-2">
               <Badge tone="neutral">{p.condition}</Badge>
@@ -91,14 +91,30 @@ export default function ProductDetails() {
             </section>
           )}
 
-          <section className="card p-5">
-            <h2 className="font-semibold">Description</h2>
+          <section className="card p-4 sm:p-5">
+            <h2 className="text-lg font-bold text-ink">Description</h2>
             <p className="mt-3 text-sm leading-relaxed text-ink-secondary">{p.description || "No description provided."}</p>
           </section>
 
+          {p.items?.length > 0 && (
+            <section className="card p-4 sm:p-5">
+              <h2 className="mb-4 text-lg font-bold text-ink">Products</h2>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {p.items.map((item) => (
+                  <div key={item.id} className="rounded-xl border border-line p-4">
+                    <div className="font-semibold text-ink">{item.name}</div>
+                    {item.price > 0 && (
+                      <div className="mt-1 text-xl font-bold text-brand-accentDark">{formatINR(item.price)}</div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
           {p.features?.length > 0 && (
-            <section className="card p-5">
-              <h2 className="font-semibold mb-3">Specifications</h2>
+            <section className="card p-4 sm:p-5">
+              <h2 className="mb-3 text-lg font-bold text-ink">Specifications</h2>
               <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
                 {p.features.map((f, i) => (
                   <div key={i} className="flex items-center justify-between border-b border-line pb-2">
@@ -111,8 +127,8 @@ export default function ProductDetails() {
           )}
 
           {(p.district || p.city) && (
-            <section className="card p-5">
-              <h2 className="font-semibold mb-2">Location</h2>
+            <section className="card p-4 sm:p-5">
+              <h2 className="mb-2 text-lg font-bold text-ink">Location</h2>
               <div className="flex items-start gap-2 text-sm text-ink-secondary">
                 <MapPin className="w-4 h-4 shrink-0 mt-0.5" />
                 <BilingualJoin row={p} fields={["locality", "city", "district"]} className="min-w-0" />
@@ -122,7 +138,7 @@ export default function ProductDetails() {
         </div>
 
         <aside className="h-max space-y-4 lg:sticky lg:top-24">
-          <div className="card p-5">
+          <div className="card p-4 sm:p-5">
             <div className="text-xs uppercase tracking-wide text-ink-muted">Price</div>
             <div className="mt-1 text-2xl font-extrabold text-ink">{formatINR(p.discountPrice ?? p.price)}</div>
             {/* Products aren't supported by POST /enquiries (listingType is

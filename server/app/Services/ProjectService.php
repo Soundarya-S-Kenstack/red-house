@@ -273,6 +273,9 @@ class ProjectService
                 if (!empty($data['locality'])) {
                     $area = $this->findOrNullArea((int) $city['id'], $data['locality']);
                     $updates['area_id'] = $area['id'] ?? null;
+                } elseif (array_key_exists('locality', $data)) {
+                    // Locality sent empty = the poster cleared it.
+                    $updates['area_id'] = null;
                 }
             }
         }
@@ -324,13 +327,17 @@ class ProjectService
 
     /** Unit types an apartment tower can list, in display order. */
     private const UNIT_TYPES = ['1bhk' => 1, '2bhk' => 2, '3bhk' => 3, '4bhk' => 4, 'penthouse' => null];
+    /** Sizes one tower may list for a single unit type — matches MAX_VARIANTS in ApartmentWizard. */
+    private const MAX_UNIT_VARIANTS = 10;
 
     /**
      * Cleans the apartment tower breakdown posted by the apartment form:
      *   [{ name, totalFloors, units: [{ type, available, sold, carpetArea,
-     *      builtUpArea, price, negotiable, furniture[], loanAssistance,
+     *      builtUpArea, price, negotiable, furniture[], amenities[], loanAssistance,
      *      possessionStatus, availableFrom }] }]
      * Unknown keys are dropped; unit types outside UNIT_TYPES are rejected.
+     * A type may repeat within a tower once per distinct size (carpet + built-up
+     * area); sizes of one type keep the order they were posted in.
      */
     private function normalizeTowers(mixed $towers): array
     {
@@ -353,6 +360,7 @@ class ProjectService
             }
             $units = [];
             $seen = [];
+            $sizes = [];
             foreach ((array) ($t['units'] ?? []) as $u) {
                 if (!is_array($u)) {
                     continue;
@@ -361,14 +369,21 @@ class ProjectService
                 if (!array_key_exists($type, self::UNIT_TYPES)) {
                     throw new ApiException("$name: unknown unit type '$type'", 422);
                 }
-                if (isset($seen[$type])) {
-                    throw new ApiException("$name: unit type $type is listed twice", 422);
+                // A type may be listed once per size (e.g. a 550 and a 650 sq.ft 1 BHK).
+                $seen[$type] = ($seen[$type] ?? 0) + 1;
+                if ($seen[$type] > self::MAX_UNIT_VARIANTS) {
+                    throw new ApiException("$name: at most " . self::MAX_UNIT_VARIANTS . " sizes per unit type", 422);
                 }
-                $seen[$type] = true;
-                $furniture = array_values(array_filter(array_map(
+                $sizeKey = $type . '|' . $int($u['carpetArea'] ?? null) . '|' . $int($u['builtUpArea'] ?? null);
+                if (isset($sizes[$sizeKey])) {
+                    throw new ApiException("$name: unit type $type is listed twice with the same area", 422);
+                }
+                $sizes[$sizeKey] = true;
+                $codes = static fn($list) => array_values(array_unique(array_filter(array_map(
                     fn($c) => preg_match('/^[a-z0-9_\-]{1,60}$/', (string) $c) ? (string) $c : null,
-                    (array) ($u['furniture'] ?? [])
-                )));
+                    (array) $list
+                ))));
+                $furniture = $codes($u['furniture'] ?? []);
                 $units[] = [
                     'type' => $type,
                     'available' => $int($u['available'] ?? null),
@@ -378,6 +393,7 @@ class ProjectService
                     'price' => $int($u['price'] ?? null),
                     'negotiable' => !empty($u['negotiable']),
                     'furniture' => $furniture,
+                    'amenities' => $codes($u['amenities'] ?? []),
                     'loanAssistance' => !empty($u['loanAssistance']),
                     'possessionStatus' => $this->normalizePossessionStatus($u['possessionStatus'] ?? null),
                     'availableFrom' => $this->normalizeDate($u['availableFrom'] ?? null, "$name $type available-from date"),

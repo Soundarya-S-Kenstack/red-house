@@ -356,6 +356,40 @@ class PropertyService
             $updates['bhk_max'] = $data['bedrooms'];
         }
 
+        // Fields the posting form sets that an edit must be able to change
+        // too (the full partner edit form sends them; older quick edits don't).
+        foreach (['mapLat' => 'map_lat', 'mapLng' => 'map_lng'] as $key => $column) {
+            if (array_key_exists($key, $data)) {
+                $updates[$column] = is_numeric($data[$key]) ? (float) $data[$key] : null;
+            }
+        }
+        if (array_key_exists('nearbyAreas', $data)) {
+            $updates['nearby_areas'] = is_array($data['nearbyAreas'])
+                ? (implode(',', array_filter(array_map('trim', $data['nearbyAreas']))) ?: null)
+                : ($data['nearbyAreas'] ?: null);
+        }
+        if (array_key_exists('rentOrLease', $data) && $existing['listing_type'] === 'rent') {
+            $updates['rent_or_lease'] = in_array($data['rentOrLease'], ['rent', 'lease'], true) ? $data['rentOrLease'] : 'rent';
+        }
+        if (array_key_exists('wantedFor', $data) && $existing['listing_type'] === 'wanted') {
+            $updates['wanted_for'] = $data['wantedFor'] ?: null;
+        }
+        // Category / type / sub-category: resolved exactly as on create. PG and
+        // JV keep theirs — PG is always residential "PG", JV's category comes
+        // from its land type below and it has no property type.
+        if (array_key_exists('type', $data) && !in_array($existing['listing_type'], ['pg', 'jv'], true)) {
+            $category = $data['category'] ?? $existing['category'];
+            $propertyType = !empty($data['type']) ? $this->propertyTypes->findByName($category, (string) $data['type']) : null;
+            $subId = null;
+            if (!empty($data['subcategory']) && $propertyType) {
+                $sub = $this->propertyTypes->findByName($category, (string) $data['subcategory'], (int) $propertyType['id']);
+                $subId = $sub['id'] ?? null;
+            }
+            $updates['category'] = $category;
+            $updates['property_type_id'] = $propertyType['id'] ?? null;
+            $updates['subcategory_id'] = $subId;
+        }
+
         if (!empty($data['district'])) {
             $district = $this->requireDistrict($data['district']);
             $updates['district_id'] = $district['id'];
@@ -365,6 +399,9 @@ class PropertyService
                 if (!empty($data['locality'])) {
                     $area = $this->findOrNullArea((int) $city['id'], $data['locality']);
                     $updates['area_id'] = $area['id'] ?? null;
+                } elseif (array_key_exists('locality', $data)) {
+                    // Locality sent empty = the poster cleared it.
+                    $updates['area_id'] = null;
                 }
             }
         }

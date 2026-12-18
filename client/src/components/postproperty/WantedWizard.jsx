@@ -14,6 +14,8 @@ import { FURNISHING_OPTIONS, TENANT_TYPE_OPTIONS, bilingualLabel } from "../../l
 import { useScrollToTop } from "../../hooks/useScrollToTop";
 import { isLandType } from "../../lib/format";
 import { emptyDraft, locationPayload, withDraft } from "../../lib/wantedLocations";
+import { FormBlock, WIZARD_CARD, WIZARD_HEADER, WIZARD_BODY, WIZARD_STEP, WIZARD_FOOTER } from "./WizardShell";
+import { forEdit, seedWanted } from "../../lib/editSeed";
 
 
 const emptyForm = {
@@ -46,10 +48,14 @@ const emptyForm = {
  * 2-step flow (no separate contact step — contact comes straight from the
  * signed-in channel partner's account, see the effect below).
  */
-export default function WantedWizard({ onDone, onBack }) {
+export default function WantedWizard({ onDone, onBack, existing }) {
   const { user } = useAuth();
   const [step, setStep] = useState(0);
-  const [f, setF] = useState(emptyForm);
+  const [f, setF] = useState(() => (existing ? seedWanted(existing, emptyForm) : emptyForm));
+  // Edit mode (My Listings → Edit): same form, filled from the listing, saved
+  // with PUT. forEdit turns "left empty" into an explicit clear.
+  const isEdit = !!existing;
+  const save = (path, body) => (isEdit ? api.put(`${path}/${existing.id}`, forEdit(body)) : api.post(path, body));
   const [propertyTypes, setPropertyTypes] = useState([]);
   const [subcategories, setSubcategories] = useState([]);
   const [areaUnits, setAreaUnits] = useState([]);
@@ -68,7 +74,12 @@ export default function WantedWizard({ onDone, onBack }) {
 
   useEffect(() => {
     api.get("/master/property-types", { category: f.category })
-      .then((rows) => setPropertyTypes(Array.isArray(rows) ? rows : []))
+      .then((rows) => {
+        const list = Array.isArray(rows) ? rows : [];
+        setPropertyTypes(list);
+        // Edit: the listing gives the type by name; its id drives the sub-category list.
+        setF((s) => (s.type && !s.typeId ? { ...s, typeId: list.find((t) => t.name === s.type)?.id || "" } : s));
+      })
       .catch(() => setPropertyTypes([]));
   }, [f.category]);
 
@@ -156,7 +167,7 @@ export default function WantedWizard({ onDone, onBack }) {
   const submit = async () => {
     setSubmitting(true);
     try {
-      const created = await api.post("/properties", {
+      const created = await save("/properties", {
         listingType: "wanted",
         wantedFor: f.wantedFor,
         category: f.category,
@@ -191,20 +202,20 @@ export default function WantedWizard({ onDone, onBack }) {
   };
 
   return (
-    <div ref={scrollAnchor} className="max-w-4xl mx-auto space-y-4 sm:space-y-6 pb-20">
+    <div ref={scrollAnchor} className="max-w-4xl mx-auto space-y-4 pb-10 sm:pb-16">
       {/* ── UNIFIED FORM CARD CONTAINER ─────────────────────────────────── */}
-      <div className="rounded-none sm:rounded-3xl border-0 sm:border border-slate-200/80 bg-white shadow-none sm:shadow-xl sm:shadow-slate-900/5 overflow-hidden">
+      <div className={WIZARD_CARD}>
 
         {/* Step title */}
-        <div className="border-b border-slate-100 bg-gradient-to-r from-amber-50/60 via-white to-orange-50/40 p-4 sm:p-8">
-          <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900">{steps[step]}</h2>
+        <div className={WIZARD_HEADER}>
+          <h2 className="text-lg sm:text-xl font-extrabold text-slate-900">{steps[step]}</h2>
         </div>
 
         {/* Content */}
-        <div className="p-4 sm:p-8 space-y-6 sm:space-y-8">
+        <div className={WIZARD_BODY}>
           {step === 0 && (
-            <div className="space-y-8">
-              <FormBlock icon={Sparkles} title="Requirement Type & Category">
+            <div className={WIZARD_STEP}>
+              <FormBlock tint="amber" icon={Sparkles} title="Requirement Type & Category">
                 <div className="space-y-4">
                   <div className="grid grid-cols-2 gap-3">
                     {[
@@ -238,7 +249,7 @@ export default function WantedWizard({ onDone, onBack }) {
                 </div>
               </FormBlock>
 
-              <FormBlock icon={Building2} title="Property Type">
+              <FormBlock tint="amber" icon={Building2} title="Property Type">
                 <div className="grid gap-4 sm:grid-cols-2">
                   <Select label="Property Type *" value={f.type} onChange={selectType}
                     options={[{ value: "", label: "Select property type" }, ...propertyTypes.map((t) => ({ value: t.name, label: bilingualLabel(t) }))]} />
@@ -252,7 +263,7 @@ export default function WantedWizard({ onDone, onBack }) {
                 </div>
               </FormBlock>
 
-              <FormBlock icon={MapPin} title="Preferred Locations">
+              <FormBlock tint="amber" icon={MapPin} title="Preferred Locations">
                 <div className="space-y-4">
                   <MultiLocationPicker
                     locations={f.locations}
@@ -291,8 +302,8 @@ export default function WantedWizard({ onDone, onBack }) {
           )}
 
           {step === 1 && (
-            <div className="space-y-8">
-              <FormBlock icon={FileText} title="Area & Dimensions">
+            <div className={WIZARD_STEP}>
+              <FormBlock tint="amber" icon={FileText} title="Area & Dimensions">
                 {/* Equal halves, and both controls carry a label so their
                     inputs sit on the same baseline. */}
                 <div className="grid grid-cols-2 gap-3">
@@ -308,14 +319,14 @@ export default function WantedWizard({ onDone, onBack }) {
                 </div>
               </FormBlock>
 
-              <FormBlock icon={IndianRupee} title="Budget Range">
+              <FormBlock tint="amber" icon={IndianRupee} title="Budget Range">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <Input label="Min Budget (₹)" type="number" value={f.budgetMin} onChange={(e) => set("budgetMin", e.target.value)} />
                   <Input label="Max Budget (₹)" type="number" value={f.budgetMax} onChange={(e) => set("budgetMax", e.target.value)} />
                 </div>
               </FormBlock>
 
-              <FormBlock icon={Building2} title="Furnishing & Orientation">
+              <FormBlock tint="amber" icon={Building2} title="Furnishing & Orientation">
                 <div className="grid gap-4 sm:grid-cols-2">
                   <Select label="Furnishing" value={f.furnishing} onChange={(e) => set("furnishing", e.target.value)}
                     options={FURNISHING_OPTIONS} />
@@ -326,7 +337,7 @@ export default function WantedWizard({ onDone, onBack }) {
               </FormBlock>
 
               {f.wantedFor === "rent_lease" && (
-                <FormBlock icon={User} title="Tenant & Maintenance Preferences">
+                <FormBlock tint="amber" icon={User} title="Tenant & Maintenance Preferences">
                   <div className="space-y-4">
                     <Select label="Preferred Tenant Category" value={f.tenantType} onChange={(e) => set("tenantType", e.target.value)}
                       options={TENANT_TYPE_OPTIONS} />
@@ -344,11 +355,11 @@ export default function WantedWizard({ onDone, onBack }) {
                 </FormBlock>
               )}
 
-              <FormBlock icon={Sparkles} title="Amenities & Facilities">
+              <FormBlock tint="amber" icon={Sparkles} title="Amenities & Facilities">
                 <AmenitiesPicker selected={f.amenities} onChange={(v) => set("amenities", v)} />
               </FormBlock>
 
-              <FormBlock icon={FileText} title="Detailed Requirement">
+              <FormBlock tint="amber" icon={FileText} title="Detailed Requirement">
                 <textarea
                   value={f.description}
                   onChange={(e) => set("description", e.target.value)}
@@ -357,7 +368,7 @@ export default function WantedWizard({ onDone, onBack }) {
                 />
               </FormBlock>
 
-              <div className="rounded-2xl bg-amber-50/80 border border-amber-200 p-5 flex items-start gap-4 shadow-sm">
+              <div className="rounded-xl bg-amber-50/80 border border-amber-200 p-4 flex items-start gap-3">
                 <Shield className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
                 <div className="text-xs text-amber-900 leading-relaxed">
                   Your requirement will be published <span className="font-extrabold text-amber-950">instantly</span>. Matching property sellers & brokers across Tamil Nadu can view your request and contact you.
@@ -368,7 +379,7 @@ export default function WantedWizard({ onDone, onBack }) {
         </div>
 
         {/* Footer */}
-        <div className="border-t border-slate-100 bg-slate-50 px-4 sm:px-8 py-3 sm:py-5 flex flex-wrap items-center justify-between gap-3 sm:gap-4">
+        <div className={WIZARD_FOOTER}>
           <button
             type="button"
             onClick={prev}
@@ -384,7 +395,7 @@ export default function WantedWizard({ onDone, onBack }) {
               disabled={submitting}
               className="inline-flex items-center gap-2 h-11 sm:h-12 px-4 sm:px-8 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-sm sm:text-base font-extrabold shadow-lg shadow-amber-600/25 transition disabled:opacity-60"
             >
-              {submitting ? <><Loader2 className="w-5 h-5 animate-spin" /> Publishing…</> : <>Publish Requirement <ArrowRight className="w-5 h-5" /></>}
+              {submitting ? <><Loader2 className="w-5 h-5 animate-spin" /> Publishing…</> : <>{isEdit ? "Save Changes" : "Publish Requirement"} <ArrowRight className="w-5 h-5" /></>}
             </button>
           ) : (
             <button
@@ -402,16 +413,3 @@ export default function WantedWizard({ onDone, onBack }) {
   );
 }
 
-function FormBlock({ icon: Icon, title, children }) {
-  return (
-    <div className="rounded-2xl border border-slate-200/90 bg-white p-4 sm:p-6 shadow-sm space-y-4">
-      <div className="flex items-center gap-3 sm:gap-3.5 pb-4 border-b border-slate-100">
-        <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center shrink-0 border border-amber-200">
-          <Icon className="w-4 h-4 sm:w-5 sm:h-5" />
-        </div>
-        <h3 className="text-sm sm:text-base font-bold text-slate-900 min-w-0">{title}</h3>
-      </div>
-      <div>{children}</div>
-    </div>
-  );
-}

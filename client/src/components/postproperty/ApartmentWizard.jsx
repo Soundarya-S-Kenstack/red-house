@@ -17,9 +17,13 @@ import { PROJECT_POSSESSION_OPTIONS } from "../../lib/bilingual";
 import { formatINR } from "../../lib/format";
 import { cn } from "../../lib/cn";
 import { useScrollToTop } from "../../hooks/useScrollToTop";
+import { FormBlock, WIZARD_CARD, WIZARD_HEADER, WIZARD_BODY, WIZARD_STEP, WIZARD_FOOTER } from "./WizardShell";
+import { forEdit, seedApartment } from "../../lib/editSeed";
 
 const MAX_PHOTOS = 10;
 const MAX_TOWERS = 30;
+/** Sizes (variants) one tower may list for a single unit type — matches ProjectService. */
+const MAX_VARIANTS = 10;
 
 /** Unit types a tower can offer — keys match ProjectService::UNIT_TYPES. */
 const UNIT_TYPES = [
@@ -32,12 +36,16 @@ const UNIT_TYPES = [
 
 const POSSESSION_SELECT = [{ value: "", label: "Select status" }, ...PROJECT_POSSESSION_OPTIONS];
 
+let unitSeq = 0;
+/** `key` is local only (React key / edit target) — it is not sent to the server. */
 const emptyUnit = (type) => ({
+  key: `u${++unitSeq}`,
   type,
   available: "", sold: "",
   carpetArea: "", builtUpArea: "",
   price: "", negotiable: false,
   furniture: [],
+  amenities: [],
   loanAssistance: false,
   possessionStatus: "", availableFrom: "",
 });
@@ -77,9 +85,13 @@ const num = (v) => (v === "" || v == null ? undefined : Number(v));
  *   Step 4: Channel partner details + review
  * Posts to /projects with type "Apartment" and a `towers` array.
  */
-export default function ApartmentWizard({ onDone, onBack }) {
+export default function ApartmentWizard({ onDone, onBack, existing }) {
   const [step, setStep] = useState(0);
-  const [f, setF] = useState(emptyForm);
+  const [f, setF] = useState(() => (existing ? seedApartment(existing, emptyForm) : emptyForm));
+  // Edit mode (My Listings → Edit): same form, filled from the listing, saved
+  // with PUT. forEdit turns "left empty" into an explicit clear.
+  const isEdit = !!existing;
+  const save = (path, body) => (isEdit ? api.put(`${path}/${existing.id}`, forEdit(body)) : api.post(path, body));
   const [submitting, setSubmitting] = useState(false);
   const toast = useUiStore((s) => s.showToast);
   const set = (k, v) => setF((s) => ({ ...s, [k]: v }));
@@ -100,6 +112,9 @@ export default function ApartmentWizard({ onDone, onBack }) {
     setF((s) => ({ ...s, towers: s.towers.map((t, i) => (i === ti ? { ...t, ...patch } : t)) }));
   const removeTower = (ti) =>
     setF((s) => (s.towers.length <= 1 ? s : { ...s, towers: s.towers.filter((_, i) => i !== ti) }));
+  const order = UNIT_TYPES.map((x) => x.value);
+  const sortUnits = (units) => units.sort((a, b) => order.indexOf(a.type) - order.indexOf(b.type));
+  // The pill adds a type (one size) or removes it with every size listed for it.
   const toggleUnitType = (ti, type) =>
     setF((s) => ({
       ...s,
@@ -107,16 +122,28 @@ export default function ApartmentWizard({ onDone, onBack }) {
         if (i !== ti) return t;
         const has = t.units.some((u) => u.type === type);
         const units = has ? t.units.filter((u) => u.type !== type) : [...t.units, emptyUnit(type)];
-        const order = UNIT_TYPES.map((x) => x.value);
-        units.sort((a, b) => order.indexOf(a.type) - order.indexOf(b.type));
-        return { ...t, units };
+        return { ...t, units: sortUnits(units) };
       }),
     }));
-  const patchUnit = (ti, type, patch) =>
+  // Another size of the same type (e.g. a 650 sq.ft 1 BHK next to a 550 sq.ft one).
+  const addVariant = (ti, type) =>
+    setF((s) => ({
+      ...s,
+      towers: s.towers.map((t, i) => {
+        if (i !== ti || t.units.filter((u) => u.type === type).length >= MAX_VARIANTS) return t;
+        return { ...t, units: sortUnits([...t.units, emptyUnit(type)]) };
+      }),
+    }));
+  const removeVariant = (ti, key) =>
+    setF((s) => ({
+      ...s,
+      towers: s.towers.map((t, i) => (i !== ti ? t : { ...t, units: t.units.filter((u) => u.key !== key) })),
+    }));
+  const patchUnit = (ti, key, patch) =>
     setF((s) => ({
       ...s,
       towers: s.towers.map((t, i) =>
-        i !== ti ? t : { ...t, units: t.units.map((u) => (u.type === type ? { ...u, ...patch } : u)) }),
+        i !== ti ? t : { ...t, units: t.units.map((u) => (u.key === key ? { ...u, ...patch } : u)) }),
     }));
 
   // ---- validation ---------------------------------------------------------
@@ -135,11 +162,20 @@ export default function ApartmentWizard({ onDone, onBack }) {
           if (!t.name?.trim()) errors.push(`Tower ${i + 1}: enter a tower name`);
           if (!t.units.length) errors.push(`${label}: pick at least one unit type`);
           t.units.forEach((u) => {
-            const ul = UNIT_TYPES.find((x) => x.value === u.type)?.label;
+            const ul = unitLabel(t.units, u);
             if (u.available === "" && u.sold === "") errors.push(`${label} ${ul}: enter available or sold count`);
             if (u.carpetArea && u.builtUpArea && Number(u.carpetArea) > Number(u.builtUpArea)) {
               errors.push(`${label} ${ul}: carpet area can't exceed built-up area`);
             }
+          });
+          // Two sizes of one type must actually differ, else they belong in one card's unit count.
+          const sizes = new Set();
+          t.units.forEach((u) => {
+            const sizeKey = `${u.type}|${u.carpetArea}|${u.builtUpArea}`;
+            if (sizes.has(sizeKey)) {
+              errors.push(`${label}: two ${UNIT_TYPES.find((x) => x.value === u.type)?.label} entries have the same area — enter a different size or add the count to one entry`);
+            }
+            sizes.add(sizeKey);
           });
         });
         if (new Set(f.towers.map((t) => t.name.trim().toLowerCase())).size !== f.towers.length) {
@@ -184,7 +220,7 @@ export default function ApartmentWizard({ onDone, onBack }) {
     if (errors.length) { toast(errors.join(" • "), "danger"); return; }
     setSubmitting(true);
     try {
-      const created = await api.post("/projects", {
+      const created = await save("/projects", {
         title: f.title.trim(),
         type: "Apartment",
         builder: f.builder.trim() || undefined,
@@ -198,11 +234,12 @@ export default function ApartmentWizard({ onDone, onBack }) {
           name: t.name.trim(),
           totalFloors: num(t.totalFloors),
           units: t.units.map((u) => ({
-            type: u.type,
+            type: u.type, // `key` stays client-side
             available: num(u.available), sold: num(u.sold),
             carpetArea: num(u.carpetArea), builtUpArea: num(u.builtUpArea),
             price: num(u.price), negotiable: u.negotiable,
             furniture: u.furniture,
+            amenities: u.amenities,
             loanAssistance: u.loanAssistance,
             possessionStatus: u.possessionStatus || undefined,
             availableFrom: u.availableFrom || undefined,
@@ -225,17 +262,17 @@ export default function ApartmentWizard({ onDone, onBack }) {
   };
 
   return (
-    <div ref={scrollAnchor} className="max-w-4xl mx-auto space-y-4 sm:space-y-6 pb-20">
-      <div className="rounded-none sm:rounded-3xl border-0 sm:border border-slate-200/80 bg-white shadow-none sm:shadow-xl sm:shadow-slate-900/5 overflow-hidden">
-        <div className="border-b border-slate-100 bg-gradient-to-r from-blue-50/60 via-white to-blue-50/40 p-4 sm:p-8">
+    <div ref={scrollAnchor} className="max-w-4xl mx-auto space-y-4 pb-10 sm:pb-16">
+      <div className={WIZARD_CARD}>
+        <div className={WIZARD_HEADER}>
           <div className="text-xs font-bold uppercase tracking-wider text-blue-600">Step {step + 1} of {steps.length}</div>
-          <h2 className="mt-1 text-xl sm:text-2xl font-extrabold text-slate-900">{steps[step]}</h2>
+          <h2 className="mt-1 text-lg sm:text-xl font-extrabold text-slate-900">{steps[step]}</h2>
         </div>
 
-        <div className="p-4 sm:p-8 space-y-6 sm:space-y-8">
+        <div className={WIZARD_BODY}>
           <AgentDetailsStep value={f.agent} onChange={(v) => set("agent", v)} />
           {step === 0 && (
-            <div className="space-y-8">
+            <div className={WIZARD_STEP}>
               <FormBlock icon={Building2} title="Project">
                 <div className="grid gap-4 sm:grid-cols-2">
                   <Input label="Project Name *" value={f.title} onChange={(e) => set("title", e.target.value)} />
@@ -277,7 +314,7 @@ export default function ApartmentWizard({ onDone, onBack }) {
           )}
 
           {step === 1 && (
-            <div className="space-y-6">
+            <div className={WIZARD_STEP}>
               <FormBlock icon={Layers} title="Towers">
                 <div className="grid gap-4 sm:grid-cols-2">
                   <Input label="Total Towers *" type="number" min={1} max={MAX_TOWERS} value={f.towers.length}
@@ -290,7 +327,7 @@ export default function ApartmentWizard({ onDone, onBack }) {
               </FormBlock>
 
               {f.towers.map((t, ti) => (
-                <div key={ti} className="rounded-2xl border border-slate-200 bg-slate-50/60 p-4 sm:p-6 space-y-4">
+                <div key={ti} className="rounded-xl border border-slate-200 bg-slate-50/60 p-3 sm:p-5 space-y-3 sm:space-y-4">
                   <div className="flex items-center justify-between gap-3">
                     <h3 className="text-base font-extrabold text-slate-900">Tower {ti + 1}</h3>
                     {f.towers.length > 1 && (
@@ -325,9 +362,24 @@ export default function ApartmentWizard({ onDone, onBack }) {
                     </div>
                   </div>
 
-                  {t.units.map((u) => (
-                    <UnitCard key={u.type} unit={u} onChange={(patch) => patchUnit(ti, u.type, patch)} />
-                  ))}
+                  {t.units.map((u, ui) => {
+                    const sameType = t.units.filter((x) => x.type === u.type);
+                    const isLastOfType = t.units[ui + 1]?.type !== u.type;
+                    const typeLabel = UNIT_TYPES.find((x) => x.value === u.type)?.label;
+                    return (
+                      <div key={u.key} className="space-y-2">
+                        <UnitCard unit={u} label={unitLabel(t.units, u)}
+                          onRemove={sameType.length > 1 ? () => removeVariant(ti, u.key) : undefined}
+                          onChange={(patch) => patchUnit(ti, u.key, patch)} />
+                        {isLastOfType && sameType.length < MAX_VARIANTS && (
+                          <button type="button" onClick={() => addVariant(ti, u.type)}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-blue-300 px-3 py-1.5 text-xs font-bold text-blue-700 hover:bg-blue-50">
+                            <Plus className="h-3.5 w-3.5" /> Add another {typeLabel} size
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               ))}
 
@@ -341,7 +393,7 @@ export default function ApartmentWizard({ onDone, onBack }) {
           )}
 
           {step === 2 && (
-            <div className="space-y-8">
+            <div className={WIZARD_STEP}>
               <FormBlock icon={Camera} title={`Project Photos (up to ${MAX_PHOTOS})`}>
                 <ImageUploader images={f.images} onChange={(v) => set("images", v)} min={0} max={MAX_PHOTOS}
                   uploadPath="/uploads/project-image" />
@@ -360,9 +412,9 @@ export default function ApartmentWizard({ onDone, onBack }) {
           )}
 
           {step === 3 && (
-            <div className="space-y-8">
+            <div className={WIZARD_STEP}>
 
-              <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+              <div className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5 shadow-sm">
                 <h4 className="text-xs font-extrabold uppercase tracking-widest text-slate-400 mb-4">Review</h4>
                 <dl className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
                   {[
@@ -385,10 +437,10 @@ export default function ApartmentWizard({ onDone, onBack }) {
                 </dl>
               </div>
 
-              <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-5 flex items-start gap-4 shadow-sm">
+              <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-4 flex items-start gap-3">
                 <Shield className="w-6 h-6 text-emerald-700 shrink-0 mt-0.5" />
                 <div>
-                  <h4 className="text-base font-extrabold text-emerald-950">Ready to Publish?</h4>
+                  <h4 className="text-base font-extrabold text-emerald-950">{isEdit ? "Ready to save?" : "Ready to Publish?"}</h4>
                   <p className="text-xs text-emerald-800 mt-1 leading-relaxed">
                     Your apartment project goes live to buyers as soon as you publish it.
                   </p>
@@ -398,7 +450,7 @@ export default function ApartmentWizard({ onDone, onBack }) {
           )}
         </div>
 
-        <div className="border-t border-slate-100 bg-slate-50 px-4 sm:px-8 py-3 sm:py-5 flex flex-wrap items-center justify-between gap-3 sm:gap-4">
+        <div className={WIZARD_FOOTER}>
           <button type="button" onClick={prev}
             className="inline-flex items-center gap-2 h-10 sm:h-11 px-3.5 sm:px-5 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-bold text-slate-700 hover:bg-slate-100 transition shadow-sm">
             <ArrowLeft className="w-4 h-4" /> {step === 0 ? "Back" : "Previous"}
@@ -406,7 +458,7 @@ export default function ApartmentWizard({ onDone, onBack }) {
           {step === steps.length - 1 ? (
             <button type="button" onClick={submit} disabled={submitting}
               className="inline-flex items-center gap-2 h-11 sm:h-12 px-4 sm:px-8 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm sm:text-base font-extrabold shadow-lg shadow-emerald-600/25 transition disabled:opacity-60">
-              {submitting ? <><Loader2 className="w-5 h-5 animate-spin" /> Publishing…</> : <>Publish Apartment <ArrowRight className="w-5 h-5" /></>}
+              {submitting ? <><Loader2 className="w-5 h-5 animate-spin" /> Publishing…</> : <>{isEdit ? "Save Changes" : "Publish Apartment"} <ArrowRight className="w-5 h-5" /></>}
             </button>
           ) : (
             <button type="button" onClick={next}
@@ -420,13 +472,27 @@ export default function ApartmentWizard({ onDone, onBack }) {
   );
 }
 
-/** One unit type (e.g. 2 BHK) inside a tower. */
-function UnitCard({ unit: u, onChange }) {
-  const label = UNIT_TYPES.find((x) => x.value === u.type)?.label;
+/** "1 BHK", or "1 BHK · Size 2" when the tower lists more than one size of that type. */
+function unitLabel(units, u) {
+  const base = UNIT_TYPES.find((x) => x.value === u.type)?.label || u.type;
+  const same = units.filter((x) => x.type === u.type);
+  return same.length > 1 ? `${base} · Size ${same.indexOf(u) + 1}` : base;
+}
+
+/** One unit type and size (e.g. a 1,100 sq.ft 2 BHK) inside a tower. */
+function UnitCard({ unit: u, label, onChange, onRemove }) {
   return (
-    <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-4">
-      <div className="text-sm font-extrabold text-blue-700">{label}</div>
-      <div className="grid gap-4 grid-cols-2 sm:grid-cols-4">
+    <div className="rounded-lg border border-slate-200 bg-white p-3 sm:p-4 space-y-3 sm:space-y-4">
+      <div className="flex items-center justify-between gap-3">
+        <div className="text-sm font-extrabold text-blue-700">{label}</div>
+        {onRemove && (
+          <button type="button" onClick={onRemove}
+            className="inline-flex items-center gap-1 text-xs font-bold text-red-600 hover:text-red-700">
+            <Trash2 className="h-3.5 w-3.5" /> Remove size
+          </button>
+        )}
+      </div>
+      <div className="grid gap-3 grid-cols-2 sm:grid-cols-4">
         <Input label="Available (units)" type="number" min={0} value={u.available} onChange={(e) => onChange({ available: e.target.value })} />
         <Input label="Sold (units)" type="number" min={0} value={u.sold} onChange={(e) => onChange({ sold: e.target.value })} />
         <Input label="Carpet Area (sq.ft)" type="number" min={0} value={u.carpetArea} onChange={(e) => onChange({ carpetArea: e.target.value })} />
@@ -437,7 +503,7 @@ function UnitCard({ unit: u, onChange }) {
           <Input label="Price (₹)" type="number" min={0} value={u.price} onChange={(e) => onChange({ price: e.target.value })} />
           {Number(u.price) > 0 && <div className="mt-1 text-xs font-semibold text-slate-500">{formatINR(Number(u.price))}</div>}
         </div>
-        <div className="flex flex-wrap items-end gap-3">
+        <div className="flex flex-wrap items-end gap-2">
           <Check label="Negotiable" checked={u.negotiable} onChange={(v) => onChange({ negotiable: v })} />
           <Check label="Loan assistance" checked={u.loanAssistance} onChange={(v) => onChange({ loanAssistance: v })} />
         </div>
@@ -446,13 +512,17 @@ function UnitCard({ unit: u, onChange }) {
         <Input label="Available From" type="date" value={u.availableFrom} onChange={(e) => onChange({ availableFrom: e.target.value })} />
       </div>
       <FurniturePicker selected={u.furniture} onChange={(v) => onChange({ furniture: v })} />
+      {/* Flat-level amenities (parking, servant quarter, piped gas...); society
+          amenities stay project-wide in step 3. */}
+      <FurniturePicker group="general" title="Amenities for this unit" selected={u.amenities}
+        onChange={(v) => onChange({ amenities: v })} />
     </div>
   );
 }
 
 function Check({ label, checked, onChange }) {
   return (
-    <label className="flex h-11 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 cursor-pointer hover:border-blue-300">
+    <label className="flex h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-2.5 cursor-pointer hover:border-blue-300">
       <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)}
         className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500" />
       <span className="text-sm font-bold text-slate-800">{label}</span>
@@ -460,16 +530,3 @@ function Check({ label, checked, onChange }) {
   );
 }
 
-function FormBlock({ icon: Icon, title, children }) {
-  return (
-    <div className="rounded-2xl border border-slate-200/90 bg-white p-4 sm:p-6 shadow-sm space-y-4">
-      <div className="flex items-center gap-3 sm:gap-3.5 pb-4 border-b border-slate-100">
-        <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 border border-blue-100">
-          <Icon className="w-4 h-4 sm:w-5 sm:h-5" />
-        </div>
-        <h3 className="text-sm sm:text-base font-bold text-slate-900 min-w-0">{title}</h3>
-      </div>
-      <div>{children}</div>
-    </div>
-  );
-}

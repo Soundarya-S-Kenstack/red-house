@@ -1,4 +1,4 @@
-import { FileText, Image as ImageIcon, IndianRupee, ListChecks, Package } from "lucide-react";
+import { FileText, Image as ImageIcon, IndianRupee, ListChecks, Package, ShoppingBag } from "lucide-react";
 import Input from "../common/Input";
 import Select from "../common/Select";
 import Chip from "../common/Chip";
@@ -6,7 +6,7 @@ import CategoryPicker from "./CategoryPicker";
 import ImageUploader from "./ImageUploader";
 import { Section, Row, RepeatList, Field } from "./CompactFormLayout";
 import { formatINR } from "../../lib/format";
-import { MAX_TITLE, productTitleError } from "../../lib/productForm";
+import { MAX_TITLE, MAX_ITEM_NAME, productTitleError, effectivePrice } from "../../lib/productForm";
 import { useProductUnits } from "../../hooks/useMasterData";
 import { bilingualLabel, tamilForValue } from "../../lib/bilingual";
 
@@ -22,6 +22,11 @@ export default function ProductFormFields({ f, setF, showErr }) {
   // translate one without a code change. `products.unit` stores the English
   // name, so that — not `code` — is the option value and the Tamil lookup key.
   const productUnits = useProductUnits();
+  const price = effectivePrice(f);
+
+  const setItem = (i, patch) => setF((s) => ({ ...s, items: s.items.map((it, idx) => (idx === i ? { ...it, ...patch } : it)) }));
+  const addItem = () => setF((s) => ({ ...s, items: [...s.items, { name: "", price: "" }] }));
+  const removeItem = (i) => setF((s) => ({ ...s, items: s.items.filter((_, idx) => idx !== i) }));
 
   return (
     <>
@@ -57,7 +62,8 @@ export default function ProductFormFields({ f, setF, showErr }) {
             type="number"
             value={f.price}
             onChange={(e) => set("price", e.target.value)}
-            error={showErr && !(Number(f.price) > 0) ? "Price is required" : undefined}
+            error={showErr && !(price > 0) ? "Price is required" : undefined}
+            hint={!(Number(f.price) > 0) && price > 0 ? `Using lowest product price ${formatINR(price)}` : undefined}
           />
           <Input
             label="Discount Price (₹)"
@@ -65,15 +71,15 @@ export default function ProductFormFields({ f, setF, showErr }) {
             value={f.discountPrice}
             onChange={(e) => set("discountPrice", e.target.value)}
             error={
-              f.discountPrice && Number(f.discountPrice) > Number(f.price)
+              f.discountPrice && Number(f.discountPrice) > price
                 ? "Higher than price"
                 : undefined
             }
           />
         </Row>
-        {Number(f.price) > 0 && (
+        {price > 0 && (
           <p className="text-sm font-extrabold text-brand bg-brand-light px-3 py-1.5 rounded-lg inline-block">
-            {formatINR(Number(f.price))}
+            {formatINR(price)}
           </p>
         )}
         <Select
@@ -84,6 +90,57 @@ export default function ProductFormFields({ f, setF, showErr }) {
           hint={tamilForValue(productUnits, f.unit, "name")}
           hintLang="ta"
         />
+      </Section>
+
+      {/* Several products in one listing, each with a name and price — the
+          product counterpart of a service's pricing plans. */}
+      <Section icon={ShoppingBag} title="Products" tint="amber">
+        <p className="text-xs text-slate-500 -mt-1">
+          Selling more than one product? Add each one with its own price.
+        </p>
+        <div className="space-y-3">
+          {f.items.map((it, i) => {
+            const missingName = showErr && !it.name.trim() && Number(it.price) > 0;
+            return (
+              <div key={i} className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-2 text-sm font-bold text-slate-700">
+                    <span className="w-6 h-6 rounded-lg bg-amber-100 text-amber-700 text-xs font-extrabold flex items-center justify-center">{i + 1}</span>
+                    Product {i + 1}
+                  </span>
+                  {f.items.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => removeItem(i)}
+                      aria-label={`Remove product ${i + 1}`}
+                      className="p-1.5 rounded-lg text-slate-400 transition hover:bg-white hover:text-danger"
+                    >
+                      <svg viewBox="0 0 24 24" className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><path d="M18 6 6 18M6 6l12 12" /></svg>
+                    </button>
+                  )}
+                </div>
+                <Row>
+                  <Input
+                    placeholder="Product Name"
+                    value={it.name}
+                    maxLength={MAX_ITEM_NAME}
+                    onChange={(e) => setItem(i, { name: e.target.value })}
+                    error={missingName ? "Name is required" : undefined}
+                  />
+                  <Input placeholder="Price (₹)" type="number" value={it.price} onChange={(e) => setItem(i, { price: e.target.value })} />
+                </Row>
+              </div>
+            );
+          })}
+        </div>
+        <button
+          type="button"
+          onClick={addItem}
+          className="w-full h-10 rounded-lg border border-emerald-500/60 bg-emerald-50 text-sm font-bold text-emerald-700 transition hover:bg-emerald-100 inline-flex items-center justify-center gap-2"
+        >
+          <svg viewBox="0 0 24 24" className="w-[18px] h-[18px]" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10" /><path d="M12 8v8M8 12h8" strokeLinecap="round" /></svg>
+          Add Another Product
+        </button>
       </Section>
 
       <Section icon={FileText} title="Description" tint="purple">

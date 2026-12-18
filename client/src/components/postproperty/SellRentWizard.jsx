@@ -16,6 +16,8 @@ import { cn } from "../../lib/cn";
 import { usePropertyFacing } from "../../hooks/useMasterData";
 import NearbyAreasEditor from "./NearbyAreasEditor";
 import { useScrollToTop } from "../../hooks/useScrollToTop";
+import { FormBlock, WIZARD_CARD, WIZARD_HEADER, WIZARD_BODY, WIZARD_STEP, WIZARD_FOOTER } from "./WizardShell";
+import { forEdit, seedSellRent } from "../../lib/editSeed";
 
 const MIN_PHOTOS = 0;
 const MAX_PHOTOS = 5;
@@ -56,9 +58,13 @@ const emptyForm = {
  *   Step 3: Photos, Amenities & Description (description is the last field)
  *   Step 4: Channel Partner Details + Review & Publish
  */
-export default function SellRentWizard({ mode, onDone, onBack }) {
+export default function SellRentWizard({ mode, onDone, onBack, existing }) {
   const [step, setStep] = useState(0);
-  const [f, setF] = useState(emptyForm);
+  const [f, setF] = useState(() => (existing ? seedSellRent(existing, emptyForm) : emptyForm));
+  // Edit mode (My Listings → Edit): same form, filled from the listing, saved
+  // with PUT. forEdit turns "left empty" into an explicit clear.
+  const isEdit = !!existing;
+  const save = (path, body) => (isEdit ? api.put(`${path}/${existing.id}`, forEdit(body)) : api.post(path, body));
 
   // Scrolls the real scroll owner after layout — `window.scrollTo` alone is a
   // no-op here, see the hook.
@@ -77,7 +83,12 @@ export default function SellRentWizard({ mode, onDone, onBack }) {
 
   useEffect(() => {
     api.get("/master/property-types", { category: f.category })
-      .then((rows) => setPropertyTypes(Array.isArray(rows) ? rows : []))
+      .then((rows) => {
+        const list = Array.isArray(rows) ? rows : [];
+        setPropertyTypes(list);
+        // Edit: the listing gives the type by name; its id drives the sub-category list.
+        setF((s) => (s.type && !s.typeId ? { ...s, typeId: list.find((t) => t.name === s.type)?.id || "" } : s));
+      })
       .catch(() => setPropertyTypes([]));
   }, [f.category]);
 
@@ -166,7 +177,7 @@ export default function SellRentWizard({ mode, onDone, onBack }) {
     if (errors.length) { toast(errors.join(" • "), "danger"); return; }
     setSubmitting(true);
     try {
-      const created = await api.post("/properties", {
+      const created = await save("/properties", {
         listingType: mode === "sell" ? "buy" : "rent",
         category: f.category,
         type: f.type,
@@ -209,19 +220,19 @@ export default function SellRentWizard({ mode, onDone, onBack }) {
   };
 
   return (
-    <div ref={scrollAnchor} className="max-w-4xl mx-auto space-y-4 sm:space-y-6 pb-20">
-      <div className="rounded-none sm:rounded-3xl border-0 sm:border border-slate-200/80 bg-white shadow-none sm:shadow-xl sm:shadow-slate-900/5 overflow-hidden">
+    <div ref={scrollAnchor} className="max-w-4xl mx-auto space-y-4 pb-10 sm:pb-16">
+      <div className={WIZARD_CARD}>
 
         {/* Step title */}
-        <div className="border-b border-slate-100 bg-gradient-to-r from-slate-50 via-white to-blue-50/40 p-4 sm:p-8">
-          <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900">{stepName}</h2>
+        <div className={WIZARD_HEADER}>
+          <h2 className="text-lg sm:text-xl font-extrabold text-slate-900">{stepName}</h2>
         </div>
 
         {/* Content */}
-        <div className="p-1 sm:p-6 space-y-6 sm:space-y-8">
+        <div className={WIZARD_BODY}>
           <AgentDetailsStep value={f.agent} onChange={(v) => set("agent", v)} />
           {step === 0 && (
-            <div className="space-y-8">
+            <div className={WIZARD_STEP}>
               <FormBlock icon={Building2} title="Classification & Property Type">
                 <div className="space-y-4">
                   <div>
@@ -295,7 +306,7 @@ export default function SellRentWizard({ mode, onDone, onBack }) {
           )}
 
           {step === 1 && (
-            <div className="space-y-8">
+            <div className={WIZARD_STEP}>
               <FormBlock icon={FileText} title="Area & Dimensions">
                 {/* Equal halves, and both controls carry a label so their
                     inputs sit on the same baseline. */}
@@ -395,7 +406,7 @@ export default function SellRentWizard({ mode, onDone, onBack }) {
           )}
 
           {step === 2 && (
-            <div className="space-y-8">
+            <div className={WIZARD_STEP}>
               <FormBlock icon={Camera} title={`Property Photos (up to ${MAX_PHOTOS})`}>
                 <ImageUploader images={f.images} onChange={(v) => set("images", v)} min={0} max={MAX_PHOTOS} />
               </FormBlock>
@@ -420,14 +431,14 @@ export default function SellRentWizard({ mode, onDone, onBack }) {
           )}
 
           {step === 3 && (
-            <div className="space-y-8">
-              <ReviewSummary f={f} mode={mode} priceUnits={priceUnits} isLand={isLand} />
+            <div className={WIZARD_STEP}>
+              <ReviewSummary f={f} mode={mode} priceUnits={priceUnits} isLand={isLand} isEdit={isEdit} />
             </div>
           )}
         </div>
 
         {/* Footer */}
-        <div className="border-t border-slate-100 bg-slate-50 px-4 sm:px-8 py-3 sm:py-5 flex flex-wrap items-center justify-between gap-3 sm:gap-4">
+        <div className={WIZARD_FOOTER}>
           <button type="button" onClick={prev}
             className="inline-flex items-center gap-2 h-10 sm:h-11 px-3.5 sm:px-5 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-bold text-slate-700 hover:bg-slate-100 transition shadow-sm">
             <ArrowLeft className="w-4 h-4" /> <span className="hidden sm:inline">{step === 0 ? "Change Intent" : "Previous Step"}</span><span className="sm:hidden">Back</span>
@@ -437,7 +448,7 @@ export default function SellRentWizard({ mode, onDone, onBack }) {
             {step === steps.length - 1 ? (
               <button type="button" onClick={submit} disabled={submitting}
                 className="inline-flex items-center gap-2 h-11 sm:h-12 px-4 sm:px-8 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm sm:text-base font-extrabold shadow-lg shadow-emerald-600/25 transition disabled:opacity-60">
-                {submitting ? <><Loader2 className="w-5 h-5 animate-spin" /> Publishing…</> : <>Publish Property <ArrowRight className="w-5 h-5" /></>}
+                {submitting ? <><Loader2 className="w-5 h-5 animate-spin" /> Publishing…</> : <>{isEdit ? "Save Changes" : "Publish Property"} <ArrowRight className="w-5 h-5" /></>}
               </button>
             ) : (
               <button type="button" onClick={next}
@@ -452,21 +463,8 @@ export default function SellRentWizard({ mode, onDone, onBack }) {
   );
 }
 
-function FormBlock({ icon: Icon, title, children }) {
-  return (
-    <div className="rounded-2xl border border-slate-200/90 bg-white p-4 sm:p-6 shadow-sm space-y-4">
-      <div className="flex items-center gap-3 sm:gap-3.5 pb-4 border-b border-slate-100">
-        <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 border border-blue-100">
-          <Icon className="w-4 h-4 sm:w-5 sm:h-5" />
-        </div>
-        <h3 className="text-sm sm:text-base font-bold text-slate-900 min-w-0">{title}</h3>
-      </div>
-      <div>{children}</div>
-    </div>
-  );
-}
 
-function ReviewSummary({ f, mode, priceUnits, isLand }) {
+function ReviewSummary({ f, mode, priceUnits, isLand, isEdit }) {
   const priceUnitLabel = priceUnits.find((u) => u.code === f.priceUnit)?.name || f.priceUnit;
   const rows = [
     ["Posted by", f.agent.postedBy],
@@ -502,17 +500,17 @@ function ReviewSummary({ f, mode, priceUnits, isLand }) {
 
   return (
     <div className="space-y-6">
-      <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-5 flex items-start gap-4 shadow-sm">
+      <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-4 flex items-start gap-3">
         <Shield className="w-6 h-6 text-emerald-700 shrink-0 mt-0.5" />
         <div>
-          <h4 className="text-base font-extrabold text-emerald-950">Ready to Publish?</h4>
+          <h4 className="text-base font-extrabold text-emerald-950">{isEdit ? "Ready to save?" : "Ready to Publish?"}</h4>
           <p className="text-xs text-emerald-800 mt-1 leading-relaxed">
             Please double-check your property details below. Your listing goes live as soon as you publish it.
           </p>
         </div>
       </div>
 
-      <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+      <div className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5 shadow-sm">
         <h4 className="text-xs font-extrabold uppercase tracking-widest text-slate-400 mb-4">Summary Overview</h4>
         <dl className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
           {rows.map(([label, value]) => (

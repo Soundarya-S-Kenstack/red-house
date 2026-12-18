@@ -67,6 +67,7 @@ DROP TABLE IF EXISTS `pricing_plans`;
 DROP TABLE IF EXISTS `product_categories`;
 DROP TABLE IF EXISTS `product_features`;
 DROP TABLE IF EXISTS `product_images`;
+DROP TABLE IF EXISTS `product_items`;
 DROP TABLE IF EXISTS `products`;
 DROP TABLE IF EXISTS `project_amenities`;
 DROP TABLE IF EXISTS `project_categories`;
@@ -454,6 +455,18 @@ CREATE TABLE `product_images` (
   KEY `idx_product_images_product` (`product_id`),
   CONSTRAINT `fk_product_images_product` FOREIGN KEY (`product_id`) REFERENCES `products` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB AUTO_INCREMENT=9 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `product_items` (
+  `id` int(10) unsigned NOT NULL AUTO_INCREMENT,
+  `product_id` int(10) unsigned NOT NULL,
+  `name` varchar(150) NOT NULL,
+  `price` int(10) unsigned NOT NULL DEFAULT 0,
+  `sort_order` smallint(5) unsigned NOT NULL DEFAULT 0,
+  `created_at` datetime NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  KEY `idx_product_items_product` (`product_id`),
+  CONSTRAINT `fk_product_items_product` FOREIGN KEY (`product_id`) REFERENCES `products` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE `products` (
   `id` int(10) unsigned NOT NULL AUTO_INCREMENT,

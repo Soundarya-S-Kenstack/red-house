@@ -17,7 +17,30 @@ export const emptyProductForm = {
   images: [],
   features: [""],
   price: "", discountPrice: "", unit: "per piece",
+  // Several products in one listing (e.g. a shop's range), each with its own
+  // name and price — the product counterpart of a service's pricing plans.
+  items: [{ name: "", price: "" }],
 };
+
+export const MAX_ITEM_NAME = 150;
+
+/** Items with a name; a price is optional and defaults to 0 on the server. */
+export function filledItems(f) {
+  return (f.items || [])
+    .map((it) => ({ name: (it.name || "").trim(), price: it.price }))
+    .filter((it) => it.name);
+}
+
+/** Lowest priced item, used as the listing price when none is typed. */
+function lowestItemPrice(f) {
+  const prices = filledItems(f).map((it) => Number(it.price)).filter((n) => n > 0);
+  return prices.length ? Math.min(...prices) : 0;
+}
+
+/** The price the listing is saved with: the typed one, else the cheapest item. */
+export function effectivePrice(f) {
+  return Number(f.price) > 0 ? Number(f.price) : lowestItemPrice(f);
+}
 
 /** Whitespace-only titles are rejected server-side; catch them on the field. */
 export function productTitleError(title) {
@@ -32,8 +55,11 @@ export function productProblems(f) {
   if (!f.title.trim()) e.push("Enter the product name");
   const titleErr = productTitleError(f.title);
   if (titleErr) e.push(titleErr);
-  if (!(Number(f.price) > 0)) e.push("Enter a price");
-  if (f.discountPrice && Number(f.discountPrice) > Number(f.price)) {
+  if (!(effectivePrice(f) > 0)) e.push("Enter a price, or add a product with a price");
+  if ((f.items || []).some((it) => !(it.name || "").trim() && Number(it.price) > 0)) {
+    e.push("Enter a name for each product you priced");
+  }
+  if (f.discountPrice && Number(f.discountPrice) > effectivePrice(f)) {
     e.push("Discount price can't be higher than the price");
   }
   return e;
@@ -53,9 +79,10 @@ export function buildProductPayload(f) {
     features: f.features
       .map((v) => ({ key: "Spec", value: v.trim() }))
       .filter((ft) => ft.value),
-    price: Number(f.price),
+    price: effectivePrice(f),
     discountPrice: f.discountPrice ? Number(f.discountPrice) : undefined,
     unit: f.unit,
+    items: filledItems(f).map((it) => ({ name: it.name, price: Number(it.price) || 0 })),
   };
 }
 
@@ -77,5 +104,8 @@ export function seedProductForm(row) {
     price: row.price ?? "",
     discountPrice: row.discountPrice ?? "",
     unit: row.unit || "per piece",
+    items: Array.isArray(row.items) && row.items.length
+      ? row.items.map((it) => ({ name: it.name || "", price: it.price ?? "" }))
+      : emptyProductForm.items,
   };
 }

@@ -3,17 +3,19 @@ import { cn } from "../../lib/cn";
 import { tamilOf } from "../../lib/bilingual";
 import { useAmenityRows } from "../../hooks/useMasterData";
 
-/** Master amenities in the "furniture" group (Sofa, AC, Wardrobe...). */
-function useFurnitureRows() {
-  return useAmenityRows().filter((a) => (a.group_name || a.groupName) === "furniture");
+/** Master amenities in one group — "furniture" (Sofa, AC, Wardrobe...) by default. */
+function useFurnitureRows(group = "furniture") {
+  return useAmenityRows().filter((a) => (a.group_name || a.groupName) === group);
 }
 
 /**
  * Compact multi-select of furniture for a single site in a project. Reads the
  * shared, cached master list, so a 50-site layout still makes one request.
+ * `group` / `title` reuse it for another amenity group (e.g. per-flat "general"
+ * amenities in the apartment form).
  */
-export default function FurniturePicker({ selected = [], onChange }) {
-  const rows = useFurnitureRows();
+export default function FurniturePicker({ selected = [], onChange, group = "furniture", title = "Furniture & Fittings" }) {
+  const rows = useFurnitureRows(group);
   if (!rows.length) return null;
 
   const toggle = (code) =>
@@ -21,7 +23,7 @@ export default function FurniturePicker({ selected = [], onChange }) {
 
   return (
     <div>
-      <div className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-500">Furniture & Fittings</div>
+      <div className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-500">{title}</div>
       <div className="flex flex-wrap gap-2">
         {rows.map((a) => {
           const Icon = LucideIcons[a.icon] || LucideIcons.Check;

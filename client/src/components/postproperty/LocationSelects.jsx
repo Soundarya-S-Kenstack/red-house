@@ -20,6 +20,23 @@ export default function LocationSelects({ value, onChange, areaLabel = "Locality
 
   useEffect(() => { api.get("/master/districts").then(setDistricts).catch(() => {}); }, []);
 
+  // Editing a saved listing: the API gives district / city by name only, so
+  // look the ids up once their lists load — without them the City and
+  // Locality dropdowns would open disabled.
+  const norm = (x) => String(x || "").trim().toLowerCase();
+  useEffect(() => {
+    if (value.districtId || !value.district || !districts.length) return;
+    const d = districts.find((r) => norm(r.name) === norm(value.district));
+    if (d) onChange({ districtId: String(d.id) });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [districts, value.district, value.districtId]);
+  useEffect(() => {
+    if (value.cityId || !value.city || !cities.length) return;
+    const c = cities.find((r) => norm(r.name) === norm(value.city));
+    if (c) onChange({ cityId: String(c.id) });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cities, value.city, value.cityId]);
+
   // Fetching-on-parent-change lives in effects; clearing the *previous*
   // parent's stale options lives in the event handlers below (an effect
   // shouldn't setState synchronously outside its async callback).
@@ -109,7 +126,12 @@ export default function LocationSelects({ value, onChange, areaLabel = "Locality
         value={value.locality || ""}
         onChange={onAreaChange}
         disabled={!value.cityId}
-        options={[{ value: "", label: value.cityId ? "Select locality" : "Select city first" }, ...areas.map((a) => ({ value: a.name, label: englishOf(a), ta: tamilOf(a) }))]}
+        options={[
+          { value: "", label: value.cityId ? "Select locality" : "Select city first" },
+          ...areas.map((a) => ({ value: a.name, label: englishOf(a), ta: tamilOf(a) })),
+          // A saved locality that the city's list no longer returns still shows.
+          ...(value.locality && !areas.some((a) => a.name === value.locality) ? [{ value: value.locality, label: value.locality }] : []),
+        ]}
         placeholder="Search locality…"
       />}
     </div>

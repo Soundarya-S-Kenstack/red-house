@@ -52,8 +52,8 @@ export default function ServiceDetails() {
         </nav>
       </Container>
 
-      <Container className="mt-4 grid grid-cols-1 items-start gap-8 lg:grid-cols-[minmax(0,1fr)_360px]">
-        <div className="min-w-0 space-y-6">
+      <Container className="mt-3 grid grid-cols-1 items-start gap-5 sm:mt-4 sm:gap-8 lg:grid-cols-[minmax(0,1fr)_360px]">
+        <div className="min-w-0 space-y-4 sm:space-y-6">
           <section className="card p-4 sm:p-5">
             <div className="flex flex-wrap items-center gap-2">
               {s.category && (
@@ -81,14 +81,14 @@ export default function ServiceDetails() {
           {/* The poster's uploaded photos, same gallery + lightbox as a property. */}
           <PropertyGallery images={Array.isArray(s.images) ? s.images : []} title={s.businessName} />
 
-          <section className="card p-5">
-            <h2 className="font-semibold">About this service</h2>
+          <section className="card p-4 sm:p-5">
+            <h2 className="text-lg font-bold text-ink">About this service</h2>
             <p className="mt-3 text-sm leading-relaxed text-ink-secondary">{s.description || "No description provided."}</p>
           </section>
 
           {s.features?.length > 0 && (
-            <section className="card p-5">
-              <h2 className="font-semibold mb-3">Features</h2>
+            <section className="card p-4 sm:p-5">
+              <h2 className="mb-3 text-lg font-bold text-ink">Features</h2>
               <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
                 {s.features.map((f, i) => (
                   <div key={i} className="flex items-center justify-between border-b border-line pb-2">
@@ -101,8 +101,8 @@ export default function ServiceDetails() {
           )}
 
           {s.pricingPlans?.length > 0 && (
-            <section className="card p-5">
-              <h2 className="font-semibold mb-4">Pricing Plans</h2>
+            <section className="card p-4 sm:p-5">
+              <h2 className="mb-4 text-lg font-bold text-ink">Pricing Plans</h2>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 {s.pricingPlans.map((plan) => (
                   <div key={plan.id} className="rounded-xl border border-line p-4">
@@ -116,7 +116,7 @@ export default function ServiceDetails() {
         </div>
 
         <aside className="h-max space-y-4 lg:sticky lg:top-24">
-          <div className="card p-5">
+          <div className="card p-4 sm:p-5">
             <div className="text-xs uppercase tracking-wide text-ink-muted">Contact</div>
             <div className="mt-3 space-y-2.5">
               {s.contactPhone && (

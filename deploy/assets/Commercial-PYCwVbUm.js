@@ -1,0 +1,1 @@
+import{t as e}from"./jsx-runtime-D8nDyRPw.js";import{t}from"./ListPage-DT--XC-w.js";var n=e();function r(){return(0,n.jsx)(t,{listingType:`commercial`,title:`Commercial Properties in Tamil Nadu`,subtitle:`Offices, showrooms, warehouses`,filterVariant:`commercial`})}export{r as default};

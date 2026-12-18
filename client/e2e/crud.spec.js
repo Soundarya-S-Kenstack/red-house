@@ -6,7 +6,7 @@ import { RUN_ID } from "./support/env.js";
  * panel UIs. Create goes through the API (posting UIs are covered by
  * posting-modal.spec.js); Read, Update and Delete go through the tables:
  *
- *   Partner "My Listings": Edit (quick editor / full product-service form)
+ *   Partner "My Listings": Edit (full posting form / full product-service form)
  *                          and Delete, for property, project, product, service
  *   Super admin "Listings": Edit (full form) and Delete
  *
@@ -61,22 +61,34 @@ test("read: every kind shows in the partner's My Listings table", async ({ agent
   }
 });
 
-test("update: property and project via the quick editor", async ({ agentPage: page, agentApi }) => {
+test("update: property and project via the full posting form", async ({ agentPage: page, agentApi }) => {
+  const titleField = { property: "Listing Title (optional)", project: "Project Title *" };
   for (const kind of ["property", "project"]) {
     const { id, title } = created[kind];
     const renamed = `${title} edited`;
     await page.goto("/agent/listings");
     await rowFor(page, title).getByRole("button", { name: "Edit" }).click();
 
-    const dialog = page.getByRole("dialog", { name: "Edit listing" });
-    await dialog.getByLabel("Title").fill(renamed);
-    await dialog.getByLabel("Price (₹)").fill("6100000");
-    await dialog.getByRole("button", { name: "Save changes" }).click();
+    // Edit opens the posting wizard on its own page, every field filled in.
+    await expect(page).toHaveURL(new RegExp(`/edit-listing/${kind}/`));
+    const field = page.getByLabel(titleField[kind]);
+    await expect(field).toHaveValue(title);
+    await field.fill(renamed);
+
+    // Walk the steps unchanged; the last one saves.
+    const save = page.getByRole("button", { name: /^Save Changes/ });
+    for (let i = 0; i < 6 && !(await save.isVisible()); i++) {
+      await page.getByRole("button", { name: /^Continue/ }).click();
+    }
+    await save.click();
 
     await expect(page.getByText("Listing updated")).toBeVisible();
+    await expect(page).toHaveURL(/\/agent\/listings$/);
     await expect(rowFor(page, renamed)).toBeVisible();
     const row = await mine(agentApi, kind, id);
     expect(row?.title, `${kind} title saved`).toBe(renamed);
+    // A no-change pass through the form must not drop what was posted.
+    if (kind === "property") expect(Number(row?.priceMin ?? row?.price), "price kept").toBe(4_500_000);
     created[kind].title = renamed;
   }
 });

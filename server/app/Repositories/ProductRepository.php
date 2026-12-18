@@ -89,9 +89,11 @@ class ProductRepository extends BaseRepository
         $ids = array_column($rows, 'id');
         $images = $this->imagesFor($ids);
         $features = $this->featuresFor($ids);
+        $items = $this->itemsFor($ids);
         foreach ($rows as &$row) {
             $row['_images'] = $images[$row['id']] ?? [];
             $row['_features'] = $features[$row['id']] ?? [];
+            $row['_items'] = $items[$row['id']] ?? [];
         }
 
         return $rows;
@@ -122,6 +124,7 @@ class ProductRepository extends BaseRepository
         }
         $row['_images'] = $this->imagesFor([$row['id']])[$row['id']] ?? [];
         $row['_features'] = $this->featuresFor([$row['id']])[$row['id']] ?? [];
+        $row['_items'] = $this->itemsFor([$row['id']])[$row['id']] ?? [];
         return $row;
     }
 
@@ -153,6 +156,67 @@ class ProductRepository extends BaseRepository
             $out[$row['product_id']][] = ['key' => $row['key'], 'value' => $row['value']];
         }
         return $out;
+    }
+
+    /**
+     * product_items arrives with schema v36. Live code can ship before the
+     * migration runs, so every item read/write checks for the table first —
+     * otherwise every product page would 500 until it ran.
+     */
+    private function hasItemsTable(): bool
+    {
+        static $exists = null;
+        if ($exists === null) {
+            $stmt = $this->db()->prepare(
+                "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'product_items'"
+            );
+            $stmt->execute();
+            $exists = (int) $stmt->fetchColumn() > 0;
+        }
+        return $exists;
+    }
+
+    private function itemsFor(array $ids): array
+    {
+        if (!$ids || !$this->hasItemsTable()) {
+            return [];
+        }
+        $placeholders = implode(',', array_fill(0, count($ids), '?'));
+        $stmt = $this->db()->prepare("SELECT id, product_id, name, price FROM product_items WHERE product_id IN ($placeholders) ORDER BY sort_order, id");
+        $stmt->execute($ids);
+        $out = [];
+        foreach ($stmt->fetchAll() as $row) {
+            $out[$row['product_id']][] = [
+                'id' => (int) $row['id'],
+                'name' => $row['name'],
+                'price' => (int) $row['price'],
+            ];
+        }
+        return $out;
+    }
+
+    /** Replaces a product's items; rows without a name are dropped. */
+    public function replaceItems(int $productId, array $items): void
+    {
+        if (!$this->hasItemsTable()) {
+            return;
+        }
+        $del = $this->db()->prepare('DELETE FROM product_items WHERE product_id = :p');
+        $del->execute(['p' => $productId]);
+        $stmt = $this->db()->prepare('INSERT INTO product_items (product_id, name, price, sort_order) VALUES (:p, :n, :pr, :s)');
+        $i = 0;
+        foreach ($items as $item) {
+            $name = is_array($item) ? trim((string) ($item['name'] ?? '')) : '';
+            if ($name === '') {
+                continue;
+            }
+            $stmt->execute([
+                'p' => $productId,
+                'n' => mb_substr($name, 0, 150),
+                'pr' => max(0, (int) ($item['price'] ?? 0)),
+                's' => $i++,
+            ]);
+        }
     }
 
     public function attachImages(int $productId, array $paths): void

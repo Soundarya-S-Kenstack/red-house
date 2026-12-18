@@ -17,7 +17,7 @@ const Input = forwardRef(function Input(
   if (rest.type === "date") {
     const { value, onChange, name, min, max, disabled, placeholder } = rest;
     return (
-      <div className={cn("w-full", wrapperClassName)}>
+      <div className={cn("w-full min-w-0", wrapperClassName)}>
         {label && <label id={`${iid}-label`} htmlFor={iid} className="mb-1 block text-sm font-medium text-ink">{label}</label>}
         <DatePicker
           id={iid} value={value} onChange={onChange} name={name} min={min} max={max}
@@ -32,7 +32,7 @@ const Input = forwardRef(function Input(
   }
 
   return (
-    <div className={cn("w-full", wrapperClassName)}>
+    <div className={cn("w-full min-w-0", wrapperClassName)}>
       {label && <label htmlFor={iid} className="block text-sm font-medium text-ink mb-1">{label}</label>}
       <div className={cn(
         "flex items-center gap-2 border border-line-strong rounded-lg bg-white px-3 py-2 focus-within:border-brand focus-within:ring-2 focus-within:ring-brand/30 hover:border-ink-muted transition",
@@ -44,7 +44,7 @@ const Input = forwardRef(function Input(
           id={iid}
           aria-invalid={error ? true : undefined}
           aria-describedby={hint || error ? `${iid}-msg` : undefined}
-          className={cn("flex-1 bg-transparent outline-none text-ink placeholder:text-ink-muted text-sm border-0 p-0 focus:ring-0", className)}
+          className={cn("min-w-0 w-full flex-1 bg-transparent outline-none text-ink placeholder:text-ink-muted text-sm border-0 p-0 focus:ring-0", className)}
           {...rest}
         />
         {suffix}
