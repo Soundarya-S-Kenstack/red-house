@@ -316,10 +316,7 @@ class ShortsService
      */
     private function store(int $userId, array $data, ?int $agentId, ?callable $afterSave = null): string
     {
-        $duration = (int) ($data['durationMs'] ?? 0);
-        if ($duration <= 0 || $duration > self::MAX_DURATION_MS) {
-            throw new ApiException('Shorts can be up to 60 seconds', 422);
-        }
+        $this->checkDuration($data);
         $post = $this->editable($data) + [
             'public_id' => Str::randomToken(8),
             'agent_id' => $agentId,
@@ -349,19 +346,9 @@ class ShortsService
         }
 
         // Last, because on S3 this publishes the files.
-        $video = $this->acceptFile($data['videoUrl'] ?? null, 'shorts', $userId)
-            ?? throw new ApiException('Please upload a video', 422);
-        $cover = $this->acceptFile($data['thumbnailUrl'] ?? null, 'shorts/covers', $userId);
-
-        Database::transaction(function () use ($post, $video, $cover, $duration, $data, $afterSave) {
-            $id = $this->posts->createWithMedia($post, [
-                'path' => $video['url'],
-                'thumb' => $cover['url'] ?? null,
-                'ms' => $duration,
-                'w' => min(65535, max(0, (int) ($data['width'] ?? 0))) ?: null,
-                'h' => min(65535, max(0, (int) ($data['height'] ?? 0))) ?: null,
-                'bytes' => $video['bytes'],
-            ]);
+        $media = $this->acceptMedia($data, $userId);
+        Database::transaction(function () use ($post, $media, $afterSave) {
+            $id = $this->posts->createWithMedia($post, $media);
             if ($afterSave) {
                 $afterSave($id);
             }
@@ -369,13 +356,92 @@ class ShortsService
         return $post['public_id'];
     }
 
-    public function update(string $publicId, int $userId, array $data): array
+    private function checkDuration(array $data): void
     {
-        $row = $this->ownPost($publicId, $userId);
+        $duration = (int) ($data['durationMs'] ?? 0);
+        if ($duration <= 0 || $duration > self::MAX_DURATION_MS) {
+            throw new ApiException('Shorts can be up to 60 seconds', 422);
+        }
+    }
+
+    /** The uploaded video and cover in $data, as SocialPostRepository stores them. */
+    private function acceptMedia(array $data, int $userId): array
+    {
+        $this->checkDuration($data);
+        $video = $this->acceptFile($data['videoUrl'] ?? null, 'shorts', $userId)
+            ?? throw new ApiException('Please upload a video', 422);
+        $cover = $this->acceptFile($data['thumbnailUrl'] ?? null, 'shorts/covers', $userId);
+        return [
+            'path' => $video['url'],
+            'thumb' => $cover['url'] ?? null,
+            'ms' => (int) $data['durationMs'],
+            'w' => min(65535, max(0, (int) ($data['width'] ?? 0))) ?: null,
+            'h' => min(65535, max(0, (int) ($data['height'] ?? 0))) ?: null,
+            'bytes' => $video['bytes'],
+        ];
+    }
+
+    /** Edits a Red House short. Like posting one, it needs no approval. */
+    public function updateAsRedHouse(string $publicId, int $adminId, array $data, string $ip): array
+    {
+        $row = $this->posts->findAny($publicId, $adminId);
+        if (!$row || $row['agent_id'] !== null) {
+            throw new ApiException('Short not found', 404);
+        }
+        $updates = $this->contentUpdates($row, $data);
+        $media = $this->newMedia($row, $data, $adminId);
+        $this->saveEdits($row, $updates, $media, function () use ($row, $updates, $media, $adminId, $ip) {
+            $new = $updates + ($media ? ['video' => $media['path']] : []);
+            $current = ['title' => $row['own_title'], 'price_min' => $row['own_price_min'], 'video' => $row['media_path']] + $row;
+            (new AuditLogRepository())->record($adminId, 'short.updated', 'short', (int) $row['id'], array_intersect_key($current, $new), $new, $ip);
+        });
+        return $this->map($this->posts->findAny($publicId, $adminId));
+    }
+
+    private function contentUpdates(array $row, array $data): array
+    {
         $updates = $this->editable($data);
         if ($row['listing_id'] === null && array_key_exists('title', $data)) {
             $updates += $this->promotionDetails($data);
         }
+        return $updates;
+    }
+
+    /** The video that replaces the current one, or null when none was sent. */
+    private function newMedia(array $row, array $data, int $userId): ?array
+    {
+        // The same file again is no change; replacing it would delete it.
+        if (empty($data['videoUrl']) || $data['videoUrl'] === $row['media_path']) {
+            return null;
+        }
+        return $this->acceptMedia($data, $userId);
+    }
+
+    private function saveEdits(array $row, array $updates, ?array $media, ?callable $afterSave = null): void
+    {
+        if (!$updates && !$media) {
+            return;
+        }
+        Database::transaction(function () use ($row, $updates, $media, $afterSave) {
+            if ($updates) {
+                $this->posts->update((int) $row['id'], $updates);
+            }
+            if ($media) {
+                $this->posts->replaceMedia((int) $row['id'], $media);
+            }
+            if ($afterSave) {
+                $afterSave();
+            }
+        });
+        if ($media) {
+            $this->deleteFiles($row);
+        }
+    }
+
+    public function update(string $publicId, int $userId, array $data): array
+    {
+        $row = $this->ownPost($publicId, $userId);
+        $updates = $this->contentUpdates($row, $data);
         if (isset($data['status'])) {
             if ($row['status'] === 'removed') {
                 throw new ApiException('This short was removed by Red House and can\'t be published again', 403);
@@ -392,14 +458,13 @@ class ShortsService
         }
         // A Super Admin approved what they saw: changed content needs approval
         // again, and so does a rejected short once its partner saves it.
-        $resubmitted = ($updates && $row['status'] === 'rejected')
-            || (in_array($row['status'], ['published', 'archived'], true) && $this->contentChanged($row, $updates));
+        $media = $this->newMedia($row, $data, $userId);
+        $resubmitted = (($updates || $media) && $row['status'] === 'rejected')
+            || (in_array($row['status'], ['published', 'archived'], true) && ($media || $this->contentChanged($row, $updates)));
         if ($resubmitted) {
             $updates = ['status' => 'pending', 'review_note' => null] + $updates;
         }
-        if ($updates) {
-            $this->posts->update((int) $row['id'], $updates);
-        }
+        $this->saveEdits($row, $updates, $media);
         $short = $this->map($this->posts->findAny($publicId, $userId));
         if ($resubmitted) {
             $this->askApproval($short);
@@ -432,10 +497,18 @@ class ShortsService
     {
         $row = $this->ownPost($publicId, $userId);
         $this->posts->softDelete((int) $row['id']);
-        foreach (['shorts' => $row['media_path'], 'shorts/covers' => $row['thumbnail_path']] as $folder => $url) {
-            $this->deleteFile($url, $folder, $userId);
-        }
+        $this->deleteFiles($row);
         return ['deleted' => true];
+    }
+
+    /** Deletes a saved short's video and cover. Red House shorts can hold any Super Admin's upload. */
+    private function deleteFiles(array $row): void
+    {
+        foreach (['shorts' => $row['media_path'], 'shorts/covers' => $row['thumbnail_path']] as $folder => $url) {
+            if (preg_match('~/u(\d+)-[^/]+$~', (string) $url, $m)) {
+                $this->deleteFile($url, $folder, (int) $m[1]);
+            }
+        }
     }
 
     public function mine(int $userId, ?int $before): array
@@ -611,8 +684,12 @@ class ShortsService
         return $this->idPage($this->posts->forAdmin($status ?: null, $before, self::LIST_PAGE));
     }
 
-    /** Approve or reject a waiting short, remove a live one, or put a removed one back. */
-    public function moderate(string $publicId, string $status, int $adminId, string $ip, mixed $note = null): array
+    /**
+     * Approve or reject a waiting short, remove a live one, or put a removed one back.
+     * $videoUrl is the video the admin's list showed: a partner can replace it
+     * meanwhile, and one nobody has watched must not go live.
+     */
+    public function moderate(string $publicId, string $status, int $adminId, string $ip, mixed $note = null, mixed $videoUrl = null): array
     {
         if (!isset(self::MODERATION[$status])) {
             throw new ApiException('Unknown status', 422);
@@ -621,7 +698,8 @@ class ShortsService
         if (!$row) {
             throw new ApiException('Short not found', 404);
         }
-        if (!in_array($row['status'], self::MODERATION[$status], true)) {
+        if (!in_array($row['status'], self::MODERATION[$status], true)
+            || ($status === 'published' && $videoUrl !== null && $videoUrl !== $row['media_path'])) {
             throw new ApiException('This short has changed since you opened the list. Please refresh.', 409);
         }
         $note = $status === 'published' ? null : $this->text($note, 500, 'Remarks');
@@ -666,6 +744,7 @@ class ShortsService
                     'agentId' => $r['agent_id'] !== null ? (int) $r['agent_id'] : null,
                     'agentName' => $r['agent_id'] !== null ? $r['agent_name'] : self::RED_HOUSE,
                     'poster' => $r['thumbnail_path'],
+                    'videoUrl' => $r['media_path'],
                 ],
             ], $rows),
             'nextCursor' => count($rows) === self::LIST_PAGE ? (int) end($rows)['id'] : null,

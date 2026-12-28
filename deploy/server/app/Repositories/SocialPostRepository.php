@@ -221,6 +221,15 @@ class SocialPostRepository extends BaseRepository
         return $id;
     }
 
+    /** Swaps the video; the post keeps its link and counters. $media as in createWithMedia(). */
+    public function replaceMedia(int $id, array $media): void
+    {
+        $this->db()->prepare(
+            'UPDATE social_post_media SET media_path = :path, thumbnail_path = :thumb, duration_ms = :ms,
+                width = :w, height = :h, size_bytes = :bytes WHERE post_id = :post AND sort_order = 0'
+        )->execute(['post' => $id] + $media);
+    }
+
     /** Approve, or restore. A short enters the feed when first approved, not when it was posted. */
     public function publish(int $id): void
     {
@@ -452,7 +461,7 @@ class SocialPostRepository extends BaseRepository
     {
         $params = ['status' => $status];
         $sql = 'SELECT r.id, r.reason, r.description, r.status, UNIX_TIMESTAMP(r.created_at) AS created_ts, rep.name AS reporter,
-                    p.public_id, p.caption, p.title, p.status AS post_status, p.deleted_at, p.agent_id, u.name AS agent_name, m.thumbnail_path
+                    p.public_id, p.caption, p.title, p.status AS post_status, p.deleted_at, p.agent_id, u.name AS agent_name, m.media_path, m.thumbnail_path
                 FROM social_post_reports r
                 JOIN social_media_posts p ON p.id = r.post_id
                 JOIN users rep ON rep.id = r.reported_by

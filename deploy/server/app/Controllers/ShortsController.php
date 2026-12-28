@@ -130,6 +130,11 @@ class ShortsController
         return $this->shorts->createAsRedHouse((int) $request->userId, $request->all(), $request->ip());
     }
 
+    public function adminUpdate(Request $request): array
+    {
+        return $this->shorts->updateAsRedHouse($this->id($request), (int) $request->userId, $request->all(), $request->ip());
+    }
+
     public function listingChoices(): array
     {
         return $this->shorts->listingChoices();
@@ -137,7 +142,7 @@ class ShortsController
 
     public function moderate(Request $request): array
     {
-        return $this->shorts->moderate($this->id($request), (string) $request->input('status', ''), (int) $request->userId, $request->ip(), $request->input('note'));
+        return $this->shorts->moderate($this->id($request), (string) $request->input('status', ''), (int) $request->userId, $request->ip(), $request->input('note'), $request->input('videoUrl'));
     }
 
     public function reports(Request $request): array

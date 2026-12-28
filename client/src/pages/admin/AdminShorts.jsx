@@ -65,13 +65,14 @@ function ShortsTable({ view }) {
   const [next, setNext] = useState(null);
   const [failed, setFailed] = useState(false);
   const [deciding, setDeciding] = useState(null); // { short, status, initial } while asking for remarks
+  const [editing, setEditing] = useState(null); // the Red House short being edited
 
   const load = useCallback((cursor) => api.get(view.path, { ...view.query, cursor })
     .then((d) => {
       // Give reports and shorts one row shape: { key, short, report? }.
       const items = d.items.map((x) => (isReports
         ? { key: x.id, short: x.short, report: x }
-        : { key: x.id, short: { id: x.id, title: x.title || x.caption, status: x.status, agentId: x.agent.id, agentName: x.agent.name, poster: x.video.poster }, item: x }));
+        : { key: x.id, short: { id: x.id, title: x.title || x.caption, status: x.status, agentId: x.agent.id, agentName: x.agent.name, poster: x.video.poster, videoUrl: x.video.url }, item: x }));
       setRows((r) => (cursor ? [...r, ...items] : items));
       setNext(d.nextCursor);
       setFailed(false);
@@ -90,7 +91,7 @@ function ShortsTable({ view }) {
     }
   };
   const setStatus = (short, status, note) => run(
-    () => api.put(`/admin/shorts/${short.id}/status`, { status, note }),
+    () => api.put(`/admin/shorts/${short.id}/status`, { status, note, videoUrl: short.videoUrl }),
     DONE[status]
   );
 
@@ -119,6 +120,7 @@ function ShortsTable({ view }) {
                 <Td>
                   <div className="flex gap-2">
                     {report?.status === "pending" && <Button size="sm" variant="outline" onClick={() => run(() => api.put(`/admin/shorts/reports/${report.id}/dismiss`), "Report dismissed")}>Dismiss</Button>}
+                    {item && !short.agentId && <Button size="sm" variant="outline" onClick={() => setEditing(item)}>Edit</Button>}
                     {["pending", "rejected"].includes(short.status) && <Button size="sm" onClick={() => setStatus(short, "published")}>Approve</Button>}
                     {short.status === "pending" && <Button size="sm" variant="outline" onClick={() => setDeciding({ short, status: "rejected", initial: "" })}>Reject</Button>}
                     {["published", "archived"].includes(short.status) && <Button size="sm" variant="danger" onClick={() => setDeciding({ short, status: "removed", initial: report ? REPORT_REASONS[report.reason] : "" })}>Remove</Button>}
@@ -131,6 +133,9 @@ function ShortsTable({ view }) {
         </TableCard>
         {next && <Button variant="outline" className="mx-auto mt-5 flex" onClick={() => load(next)}>Load more</Button>}
       </DataState>
+      <Modal open={Boolean(editing)} onClose={() => setEditing(null)} title="Edit short" size="lg">
+        {editing && <ShortForm asRedHouse short={editing} onDone={() => { setEditing(null); load(); }} />}
+      </Modal>
       {deciding && (
         <RemarksDialog
           {...deciding} onClose={() => setDeciding(null)}

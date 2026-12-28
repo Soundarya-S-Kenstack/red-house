@@ -314,6 +314,7 @@ $router->post('/api/admin/shorts',                      [$shortsCtrl, 'adminStor
 $router->get('/api/admin/shorts/listings',              [$shortsCtrl, 'listingChoices'], [$auth, $adminOnly]);
 $router->get('/api/admin/shorts/reports',               [$shortsCtrl, 'reports'],       [$auth, $adminOnly]);
 $router->put('/api/admin/shorts/reports/{reportId}/dismiss', [$shortsCtrl, 'dismissReport'], [$auth, $adminOnly]);
+$router->put('/api/admin/shorts/{publicId}',            [$shortsCtrl, 'adminUpdate'],   [$auth, $adminOnly]);
 $router->put('/api/admin/shorts/{publicId}/status',     [$shortsCtrl, 'moderate'],      [$auth, $adminOnly]);
 
 // ---- Hero images (public read + admin CRUD) -------------------------------

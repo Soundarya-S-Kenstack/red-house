@@ -36,8 +36,9 @@ Views, likes, bookmarks, comments, shares and reports also reference `users`.
 | `listing_type` is property / project / product / service; `category` is the feed tab | The first says which table to join. The second is `sale`, `rent`, `service` or `product`, and is indexed. |
 | Listing title and price are read live | A changed price shows at once. Sold, expired, unpublished and deleted listings drop out of the feed. |
 | `category`, `district_id`, `city_id`, `area_id` are copied to the post | The feed can filter from its own index. Each listing service's `update()` calls `SocialPostRepository::syncListing()` to keep them current. |
-| A new short is `pending` until a Super Admin approves it | `published_at` is set on approval, so it enters the feed as new. Hiding and showing again needs no new approval. Changing an approved short's text, category, price or location makes it `pending` again, as does saving a `rejected` one. It keeps its first `published_at`, so it returns to its old place in the feed. |
+| A new short is `pending` until a Super Admin approves it | `published_at` is set on approval, so it enters the feed as new. Hiding and showing again needs no new approval. Changing an approved short's video, text, category, price or location makes it `pending` again, as does saving a `rejected` one. It keeps its first `published_at`, so it returns to its old place in the feed. |
 | `agent_id` is NULL for a short a Super Admin posts | It belongs to Red House, not a partner: the app shows the company logo and number (`client/src/config/site.js`). It can promote any public listing and is live at once, with no approval step. |
+| A replaced video keeps the post | Same link, views and likes; the old files are deleted. Approving sends the `videoUrl` the admin's list showed, and is refused (409) if the partner has replaced it since. |
 | Generated `is_live` column | One indexed test replaces four conditions. |
 | Counters in `social_post_stats` | With counters on the post row, 6 of 8 concurrent clients liking the same short hit a deadlock. With this table none did. |
 | Media stores a path, not a listing image id | Saving a listing deletes and re-inserts its image rows, so ids change. |
@@ -172,6 +173,7 @@ ON DUPLICATE KEY UPDATE watch_ms = GREATEST(watch_ms, VALUES(watch_ms)),
 | `GET` / `POST /api/agent/shorts`, `PUT` / `DELETE /api/agent/shorts/{publicId}` | Partner | Own shorts only; the first page also has `totals` (shorts, views, likes) |
 | `GET /api/admin/shorts`, `/api/admin/shorts/reports` | Super Admin | |
 | `POST /api/admin/shorts` | Super Admin | Posts as Red House; same body as the partner route |
+| `PUT /api/admin/shorts/{publicId}` | Super Admin | Edits a Red House short; live at once |
 | `GET /api/admin/shorts/listings` | Super Admin | Public listings to choose from |
 | `PUT /api/admin/shorts/{publicId}/status` | Super Admin | `published` approves or restores, `rejected` refuses a waiting short, `removed` takes a live one down. The last two need a `note`, stored as `review_note` and sent to the partner on WhatsApp, as approval is |
 | `PUT /api/admin/shorts/reports/{id}/dismiss` | Super Admin | |

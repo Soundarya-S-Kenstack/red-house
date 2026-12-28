@@ -1,1 +1,0 @@
-import{t as e}from"./jsx-runtime-CaR_m4Xc.js";import{t}from"./ListPage-Drkabn3Y.js";var n=e();function r(){return(0,n.jsx)(t,{listingType:`jv`,title:`Joint Venture Lands across Tamil Nadu`,subtitle:`For builders & developers`})}export{r as default};

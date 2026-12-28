@@ -88,7 +88,7 @@ function VideoPicker({ onReady, onReset }) {
 }
 
 /**
- * Post a new short, or edit one (`short`). The video itself can't be swapped later.
+ * Post a new short, or edit one (`short`), which can also replace its video.
  * With `asRedHouse` a Super Admin posts for the company: any listing, live at once.
  */
 export default function ShortForm({ short, asRedHouse = false, onDone }) {
@@ -98,6 +98,7 @@ export default function ShortForm({ short, asRedHouse = false, onDone }) {
   const [kind, setKind] = useState(editing && !short.isPromotion ? "listing" : "new");
   const [listings, setListings] = useState(null);
   const [video, setVideo] = useState(null);
+  const [replacing, setReplacing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [f, setF] = useState(() => ({
     listing: "", title: short?.title || "", category: short?.category || "", price: short?.price?.min ?? "",
@@ -128,12 +129,12 @@ export default function ShortForm({ short, asRedHouse = false, onDone }) {
     try {
       let saved;
       if (editing) {
-        saved = await api.put(`/agent/shorts/${short.id}`, details);
+        saved = await api.put(`${asRedHouse ? "/admin" : "/agent"}/shorts/${short.id}`, { ...video, ...details });
       } else {
         const [listingKind, listingId] = f.listing.split(":");
         saved = await api.post(asRedHouse ? "/admin/shorts" : "/agent/shorts", { ...video, ...details, ...(kind === "listing" ? { listingKind, listingId } : {}) });
       }
-      toast(saved.status === "pending" ? "Sent for approval. It goes live once Red House approves it." : asRedHouse ? "Short is live" : "Short updated", "success");
+      toast(saved.status === "pending" ? "Sent for approval. It goes live once Red House approves it." : asRedHouse && !editing ? "Short is live" : "Short updated", "success");
       onDone();
     } catch (err) {
       toast(err.message, "danger");
@@ -148,7 +149,15 @@ export default function ShortForm({ short, asRedHouse = false, onDone }) {
   return (
     <form onSubmit={submit} className="space-y-5">
       {short?.reviewNote && <p className="whitespace-pre-line rounded-lg bg-red-50 p-3 text-sm text-red-800"><strong>Remarks from Red House:</strong> {short.reviewNote}</p>}
-      {!editing && <VideoPicker onReady={setVideo} onReset={() => setVideo(null)} />}
+      {(!editing || replacing) && <VideoPicker onReady={setVideo} onReset={() => setVideo(null)} />}
+      {editing && (
+        <div className="flex items-center gap-4">
+          {!replacing && short.video.poster && <img src={short.video.poster} alt="Current video cover" className="h-28 rounded-lg" />}
+          <Button type="button" variant="outline" size="sm" onClick={() => { setReplacing(!replacing); setVideo(null); }}>
+            {replacing ? "Keep the current video" : "Replace video"}
+          </Button>
+        </div>
+      )}
 
       {!editing && (
         <div className="grid grid-cols-2 gap-2" role="group" aria-label="What is this short about?">
@@ -208,12 +217,12 @@ export default function ShortForm({ short, asRedHouse = false, onDone }) {
           className="mt-1 w-full rounded-lg border border-line-strong text-sm font-normal" />
       </label>
 
-      <Button type="submit" loading={busy} disabled={!complete || (!editing && !video)} className="w-full justify-center">
-        {asRedHouse ? "Publish short" : needsApproval ? "Send for approval" : "Save changes"}
+      <Button type="submit" loading={busy} disabled={!complete || ((!editing || replacing) && !video)} className="w-full justify-center">
+        {asRedHouse && !editing ? "Publish short" : needsApproval && !asRedHouse ? "Send for approval" : "Save changes"}
       </Button>
       {short?.status !== "removed" && (
         <p className="!mt-2 text-center text-xs text-ink-secondary">
-          {asRedHouse ? "It goes live at once, under the Red House name and phone number."
+          {asRedHouse ? (editing ? "Changes show on the site at once." : "It goes live at once, under the Red House name and phone number.")
             : short?.status === "published" || short?.status === "archived"
             ? "If you change anything, this short leaves the site until Red House approves it again."
             : "Red House checks each short before it appears on the site."}
