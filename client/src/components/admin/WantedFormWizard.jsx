@@ -7,7 +7,8 @@ import MultiLocationPicker from "../postproperty/MultiLocationPicker";
 import AmenitiesPicker from "../postproperty/AmenitiesPicker";
 import FacingMultiPicker from "../postproperty/FacingMultiPicker";
 import { adminApi } from "../../lib/adminApi";
-import { useAccountContact, ACCOUNT_PHONE_MISSING_ADMIN } from "../../hooks/useAccountContact";
+import CustomerContactField from "../postproperty/CustomerContactField";
+import { useAccountContact, ACCOUNT_PHONE_MISSING_ADMIN, CUSTOMER_PHONE_INVALID, isMobile, listingPhone } from "../../hooks/useAccountContact";
 import { api, ApiError } from "../../lib/api";
 import { useUiStore } from "../../store/useUiStore";
 import { cn } from "../../lib/cn";
@@ -46,7 +47,7 @@ const emptyForm = {
   tenantType: "any", maintenanceIncluded: true, maintenanceAmount: "",
   furnishing: "Semi-Furnished",
   amenities: [], title: "",
-  contactName: "", contactPhone: "", contactEmail: "",
+  contactName: "", contactPhone: "", contactEmail: "", customerPhone: "",
 };
 
 const STEPS = ["Requirement & Location", "Budget & Requirement"];
@@ -83,6 +84,7 @@ function seedFromExisting(row) {
     title: row.title || "",
     contactName: agent.name || row.contactName || "",
     contactPhone: agent.phone || row.contactPhone || "",
+    customerPhone: row.contactPhone || agent.phone || "",
     contactEmail: agent.email || row.contactEmail || "",
   };
 }
@@ -97,7 +99,7 @@ export default function WantedFormWizard({ existing = null, onDone, onCancel }) 
   const [submitting, setSubmitting] = useState(false);
   const toast = useUiStore((s) => s.showToast);
   const set = (k, v) => setF((s) => ({ ...s, [k]: v }));
-  // No contact fields: a new requirement is reached on the account\'s number.
+  // Used when no customer number is typed.
   useAccountContact(!isEdit, ({ name, phone, email }) => setF((s) => ({
     ...s, contactName: s.contactName || name, contactPhone: s.contactPhone || phone, contactEmail: s.contactEmail || email,
   })));
@@ -144,7 +146,8 @@ export default function WantedFormWizard({ existing = null, onDone, onCancel }) 
     const errors = [];
     switch (step) {
       case 0:
-        if (!/^[6-9]\d{9}$/.test(f.contactPhone || "")) errors.push(ACCOUNT_PHONE_MISSING_ADMIN);
+        if (f.customerPhone && !isMobile(f.customerPhone)) errors.push(CUSTOMER_PHONE_INVALID);
+        else if (!isMobile(listingPhone(f, existing))) errors.push(ACCOUNT_PHONE_MISSING_ADMIN);
         if (!f.type) errors.push("Select a property type");
         if (!withDraft(f.locations, f.locDraft).length) errors.push("Add at least one preferred location");
         break;
@@ -194,7 +197,7 @@ export default function WantedFormWizard({ existing = null, onDone, onCancel }) 
         agent: {
           postedBy: "owner",
           name: f.contactName,
-          phone: f.contactPhone,
+          phone: listingPhone(f, existing),
           email: f.contactEmail || undefined,
           contactConsent: true,
         },
@@ -223,6 +226,7 @@ export default function WantedFormWizard({ existing = null, onDone, onCancel }) 
       <div className="space-y-6 sm:space-y-8 px-1">
         {step === 0 && (
           <div className="space-y-8">
+            <CustomerContactField value={f.customerPhone} onChange={(v) => set("customerPhone", v)} />
 
             <FormBlock icon={Sparkles} title="Requirement Type & Category" desc="Are they buying or renting?">
               <div className="space-y-4">

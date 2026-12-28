@@ -6,6 +6,7 @@ import { useAuthStore } from "../../store/useAuthStore";
 import { useUiStore } from "../../store/useUiStore";
 import { adminApi } from "../../lib/adminApi";
 import { PageHeader, SectionHeader } from "../../components/admin/ui";
+import DirectoryPasswordCard from "../../components/admin/DirectoryPasswordCard";
 import Badge from "../../components/common/Badge";
 import Button from "../../components/common/Button";
 
@@ -182,6 +183,8 @@ export default function AdminSettings() {
               </div>
             </form>
           </div>
+
+          <DirectoryPasswordCard />
 
           {/* Hero backgrounds moved to their own page — they were
               undiscoverable buried below the profile/password forms. */}

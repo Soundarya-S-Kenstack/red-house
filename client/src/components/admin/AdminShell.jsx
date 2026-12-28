@@ -5,7 +5,7 @@ import {
   Database, BarChart3, Settings, Shield, LogOut, Menu, X,
   ArrowLeft, ChevronDown, Search, UserCircle, SlidersHorizontal,
   Building2, LayoutGrid, Boxes, Wrench, Megaphone, MessageCircle,
-  Image as ImageIcon, BedDouble, Handshake, PlusCircle
+  Image as ImageIcon, BedDouble, Handshake, PlusCircle, Clapperboard
 } from "lucide-react";
 import { POST_LINKS } from "../../lib/format";
 import logo from "../../assets/logo.webp";
@@ -53,6 +53,7 @@ const NAV_GROUPS = [
       { to: "/admin/enquiries", label: "Leads", icon: MessageSquare, perms: ["listings.view", "analytics.view"] },
       { to: "/admin/agents", label: "Channel Partners", icon: BadgeCheck, perms: ["agents.view"] },
       { to: "/admin/advertisements", label: "Advertisements", icon: Megaphone, perms: ["settings.manage"] },
+      { to: "/admin/shorts", label: "Shorts", icon: Clapperboard, perms: ["listings.approve"] },
       { to: "/admin/whatsapp", label: "WhatsApp Gateway", icon: MessageCircle, perms: ["settings.manage"] },
     ],
   },

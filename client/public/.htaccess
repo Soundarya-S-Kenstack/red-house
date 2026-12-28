@@ -23,6 +23,13 @@ RewriteEngine On
 RewriteCond %{REQUEST_URI} ^/server/ [NC]
 RewriteRule ^ - [L]
 
+# Shorts play only in a page's video player: opening the file itself, or using
+# it on another site, is refused. A deterrent, not protection. Requests without
+# these headers (older iPhones) must pass, or videos would not play there.
+RewriteCond %{HTTP:Sec-Fetch-Site} ^cross-site$ [OR]
+RewriteCond %{HTTP:Sec-Fetch-Dest} !^(video)?$
+RewriteRule ^uploads/shorts/[^/]+\.mp4$ - [F]
+
 # Serve real files/directories (JS, CSS, images, uploads) directly
 RewriteCond %{REQUEST_FILENAME} -f [OR]
 RewriteCond %{REQUEST_FILENAME} -d

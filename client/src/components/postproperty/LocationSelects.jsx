@@ -12,8 +12,9 @@ import { englishOf, tamilOf } from "../../lib/bilingual";
  * value: { districtId, district, cityId, city, areaId, locality }
  * onChange(patch) merges into the parent form's state.
  * showArea=false drops the third dropdown for forms that only need a city.
+ * bilingual adds the Tamil name to each dropdown's label.
  */
-export default function LocationSelects({ value, onChange, areaLabel = "Locality / Area", areaRequired = false, showArea = true }) {
+export default function LocationSelects({ value, onChange, areaLabel = "Locality / Area", areaRequired = false, showArea = true, bilingual = false }) {
   const [districts, setDistricts] = useState([]);
   const [cities, setCities] = useState([]);
   const [areas, setAreas] = useState([]);
@@ -107,14 +108,14 @@ export default function LocationSelects({ value, onChange, areaLabel = "Locality
   return (
     <div className="space-y-4">
       <SearchableSelect
-        label="District"
+        label={bilingual ? "District · மாவட்டம்" : "District"}
         value={value.districtId || ""}
         onChange={onDistrictChange}
         options={[{ value: "", label: "Select district" }, ...districts.map((d) => ({ value: String(d.id), label: englishOf(d), ta: tamilOf(d) }))]}
         placeholder="Search district…"
       />
       <SearchableSelect
-        label="City / Town"
+        label={bilingual ? "City · சிட்டி" : "City / Town"}
         value={value.cityId || ""}
         onChange={onCityChange}
         disabled={!value.districtId}
@@ -122,7 +123,7 @@ export default function LocationSelects({ value, onChange, areaLabel = "Locality
         placeholder="Search city…"
       />
       {showArea && <SearchableSelect
-        label={`${areaLabel}${areaRequired ? "" : " (optional)"}`}
+        label={`${bilingual ? "Area · ஏரியா" : areaLabel}${areaRequired ? "" : " (optional)"}`}
         value={value.locality || ""}
         onChange={onAreaChange}
         disabled={!value.cityId}

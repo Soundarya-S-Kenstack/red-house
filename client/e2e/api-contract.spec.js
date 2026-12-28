@@ -7,7 +7,7 @@ import { AGENT, RUN_ID } from "./support/env.js";
  */
 test.describe("public read endpoints", () => {
   for (const path of [
-    "/properties", "/projects", "/products", "/services", "/agents",
+    "/properties", "/projects", "/products", "/services",
     "/master/districts", "/master/property-types", "/master/amenities", "/advertisements", "/hero-images",
   ]) {
     test(`GET ${path} → 200 with { success, data }`, async ({ guestApi }) => {
@@ -17,6 +17,10 @@ test.describe("public read endpoints", () => {
       expect(res.body).toHaveProperty("data");
     });
   }
+
+  test("the partner directory needs its password", async ({ guestApi }) => {
+    expect((await guestApi.get("/agents")).status).toBe(403);
+  });
 
   test("cities cascade from a district", async ({ guestApi }) => {
     const districts = (await guestApi.get("/master/districts")).data;

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { UNITS_PER_CENT, formatPossession } from "./format";
+import { formatPossession, pricedByUnit } from "./format";
 import { FURNISHING_TA, POSSESSION_TA } from "./bilingual";
 import { buildSharePoster } from "./sharePoster";
 import { api, ApiError } from "./api";
@@ -77,7 +77,7 @@ function priceLineTa(p) {
       if (p.rentOrLease === "lease") return p.leaseDeposit ? `*குத்தகை முன்பணம்:* ${formatINRTa(p.leaseDeposit)}` : null;
       return p.monthlyRent ? `*மாத வாடகை:* ${formatINRTa(p.monthlyRent)}` : null;
     default: {
-      if (p.listingType === "project" && p.priceMin == null && p.priceMax == null && p.unitPrice) {
+      if (pricedByUnit(p)) {
         return `*யூனிட் விலை:* ${unitPriceTa(p)}`;
       }
       const v = rangeTa(p.priceMin, p.priceMax);
@@ -136,12 +136,10 @@ export function listingShareText(p, { amenityNames = [], contactPhone, url, faci
     : null;
   const perSqft = p.pricePerSqft ? formatINRTa(p.pricePerSqft) : null;
   const status = p.possessionStatus ? (POSSESSION_TA[p.possessionStatus] || p.possessionStatus) : null;
-  const perCent = UNITS_PER_CENT[p.priceUnit];
   let facts = isProject
     ? [
         ["அளவுகள்", area],
         ["யூனிட் விலை", unitPriceTa(p)],
-        ["விலை / சென்ட்", p.unitPrice && perCent ? formatINRTa(Math.round(p.unitPrice * perCent)) : null],
         ["விலை / சதுர அடி", perSqft],
         ["மொத்த நிலப்பரப்பு", p.totalLandArea ? `${p.totalLandArea} ${unit}` : null],
         ["மொத்த யூனிட்கள்", p.totalUnits],

@@ -1,11 +1,10 @@
-import { FileText, Image as ImageIcon, IndianRupee, ListChecks, Package, ShoppingBag } from "lucide-react";
+import { FileText, Image as ImageIcon, ListChecks, Package, ShoppingBag } from "lucide-react";
 import Input from "../common/Input";
 import Select from "../common/Select";
 import Chip from "../common/Chip";
 import CategoryPicker from "./CategoryPicker";
 import ImageUploader from "./ImageUploader";
 import { Section, Row, RepeatList, Field } from "./CompactFormLayout";
-import { formatINR } from "../../lib/format";
 import { MAX_TITLE, MAX_ITEM_NAME, productTitleError, effectivePrice } from "../../lib/productForm";
 import { useProductUnits } from "../../hooks/useMasterData";
 import { bilingualLabel, tamilForValue } from "../../lib/bilingual";
@@ -22,7 +21,6 @@ export default function ProductFormFields({ f, setF, showErr }) {
   // translate one without a code change. `products.unit` stores the English
   // name, so that — not `code` — is the option value and the Tamil lookup key.
   const productUnits = useProductUnits();
-  const price = effectivePrice(f);
 
   const setItem = (i, patch) => setF((s) => ({ ...s, items: s.items.map((it, idx) => (idx === i ? { ...it, ...patch } : it)) }));
   const addItem = () => setF((s) => ({ ...s, items: [...s.items, { name: "", price: "" }] }));
@@ -55,52 +53,36 @@ export default function ProductFormFields({ f, setF, showErr }) {
         </Row>
       </Section>
 
-      <Section icon={IndianRupee} title="Pricing" tint="indigo">
-        <Row>
-          <Input
-            label="Price (₹) *"
-            type="number"
-            value={f.price}
-            onChange={(e) => set("price", e.target.value)}
-            error={showErr && !(price > 0) ? "Price is required" : undefined}
-            hint={!(Number(f.price) > 0) && price > 0 ? `Using lowest product price ${formatINR(price)}` : undefined}
+      <Section icon={FileText} title="Description" tint="purple">
+        <Field label="Description">
+          <textarea
+            value={f.description}
+            onChange={(e) => set("description", e.target.value)}
+            placeholder="Describe the product, its dimensions, and anything a buyer should know..."
+            className="w-full min-h-[110px] rounded-lg border border-line-strong bg-white px-3 py-2 text-sm text-ink placeholder:text-ink-muted outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/30"
           />
-          <Input
-            label="Discount Price (₹)"
-            type="number"
-            value={f.discountPrice}
-            onChange={(e) => set("discountPrice", e.target.value)}
-            error={
-              f.discountPrice && Number(f.discountPrice) > price
-                ? "Higher than price"
-                : undefined
-            }
-          />
-        </Row>
-        {price > 0 && (
-          <p className="text-sm font-extrabold text-brand bg-brand-light px-3 py-1.5 rounded-lg inline-block">
-            {formatINR(price)}
-          </p>
-        )}
-        <Select
-          label="Unit"
-          value={f.unit}
-          onChange={(e) => set("unit", e.target.value)}
-          options={(productUnits || []).map((u) => ({ value: u.name, label: bilingualLabel(u) }))}
-          hint={tamilForValue(productUnits, f.unit, "name")}
-          hintLang="ta"
+        </Field>
+      </Section>
+
+      <Section icon={ImageIcon} title="Product Images" tint="green">
+        <ImageUploader
+          images={f.images}
+          onChange={(v) => set("images", v)}
+          min={0}
+          max={10}
+          uploadPath="/uploads/product-image"
         />
       </Section>
 
-      {/* Several products in one listing, each with a name and price — the
-          product counterpart of a service's pricing plans. */}
+      {/* One or more products, each with its own price. The listing's price is
+          the lowest of them; a single product can leave its name empty. */}
       <Section icon={ShoppingBag} title="Products" tint="amber">
         <p className="text-xs text-slate-500 -mt-1">
-          Selling more than one product? Add each one with its own price.
+          Enter the price. Selling more than one product? Add each one with its own price.
         </p>
         <div className="space-y-3">
           {f.items.map((it, i) => {
-            const missingName = showErr && !it.name.trim() && Number(it.price) > 0;
+            const missingName = showErr && i > 0 && !it.name.trim() && Number(it.price) > 0;
             return (
               <div key={i} className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 space-y-3">
                 <div className="flex items-center justify-between gap-2">
@@ -121,18 +103,28 @@ export default function ProductFormFields({ f, setF, showErr }) {
                 </div>
                 <Row>
                   <Input
-                    placeholder="Product Name"
+                    placeholder={i === 0 && f.title.trim() ? f.title.trim() : "Product Name"}
+                    aria-label={`Name of product ${i + 1}`}
                     value={it.name}
                     maxLength={MAX_ITEM_NAME}
                     onChange={(e) => setItem(i, { name: e.target.value })}
                     error={missingName ? "Name is required" : undefined}
                   />
-                  <Input placeholder="Price (₹)" type="number" value={it.price} onChange={(e) => setItem(i, { price: e.target.value })} />
+                  <Input placeholder="Price (₹)" aria-label={i === 0 ? "Price (₹)" : `Price (₹) of product ${i + 1}`} type="number" value={it.price} onChange={(e) => setItem(i, { price: e.target.value })}
+                    error={showErr && i === 0 && !(effectivePrice(f) > 0) ? "Price is required" : undefined} />
                 </Row>
               </div>
             );
           })}
         </div>
+        <Select
+          label="Unit"
+          value={f.unit}
+          onChange={(e) => set("unit", e.target.value)}
+          options={(productUnits || []).map((u) => ({ value: u.name, label: bilingualLabel(u) }))}
+          hint={tamilForValue(productUnits, f.unit, "name")}
+          hintLang="ta"
+        />
         <button
           type="button"
           onClick={addItem}
@@ -141,27 +133,6 @@ export default function ProductFormFields({ f, setF, showErr }) {
           <svg viewBox="0 0 24 24" className="w-[18px] h-[18px]" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10" /><path d="M12 8v8M8 12h8" strokeLinecap="round" /></svg>
           Add Another Product
         </button>
-      </Section>
-
-      <Section icon={FileText} title="Description" tint="purple">
-        <Field label="Description">
-          <textarea
-            value={f.description}
-            onChange={(e) => set("description", e.target.value)}
-            placeholder="Describe the product, its dimensions, and anything a buyer should know..."
-            className="w-full min-h-[110px] rounded-lg border border-line-strong bg-white px-3 py-2 text-sm text-ink placeholder:text-ink-muted outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/30"
-          />
-        </Field>
-      </Section>
-
-      <Section icon={ImageIcon} title="Product Images" tint="green">
-        <ImageUploader
-          images={f.images}
-          onChange={(v) => set("images", v)}
-          min={0}
-          max={10}
-          uploadPath="/uploads/product-image"
-        />
       </Section>
 
       <Section icon={ListChecks} title="Specifications" tint="teal">

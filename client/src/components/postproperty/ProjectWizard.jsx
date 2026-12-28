@@ -169,7 +169,7 @@ export default function ProjectWizard({ onDone, onBack, lockedType, existing }) 
         </div>
 
         <div className={WIZARD_BODY}>
-          <AgentDetailsStep value={f.agent} onChange={(v) => set("agent", v)} />
+          <AgentDetailsStep value={f.agent} onChange={(v) => set("agent", v)} visible={step === 0} savedPhone={existing?.contactPhone} />
           {step === 0 && (
             <div className={WIZARD_STEP}>
               <FormBlock icon={Building2} title="Project Basics">
@@ -270,8 +270,8 @@ export default function ProjectWizard({ onDone, onBack, lockedType, existing }) 
                 <Input value={f.videoUrl} onChange={(e) => set("videoUrl", e.target.value)} placeholder="https://youtube.com/watch?v=..." />
               </FormBlock>
 
-              <FormBlock icon={Sparkles} title="Society & Furniture Amenities">
-                <AmenitiesPicker selected={f.amenities} onChange={(v) => set("amenities", v)} />
+              <FormBlock icon={Sparkles} title="Amenities">
+                <AmenitiesPicker excludeGroup="furniture" selected={f.amenities} onChange={(v) => set("amenities", v)} />
               </FormBlock>
             </div>
           )}

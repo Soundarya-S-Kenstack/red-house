@@ -5,14 +5,14 @@ import SearchableSelect from "../components/common/SearchableSelect";
 import Input from "../components/common/Input";
 import AgentCard from "../components/agent/AgentCard";
 import ResultsState from "../components/common/ResultsState";
-import { useAllAgents, useCatalogStatus } from "../hooks/useProperties";
+import DirectoryLock from "../components/agent/DirectoryLock";
+import { usePartnerDirectory } from "../hooks/usePartnerDirectory";
 import { api } from "../lib/api";
 import { SPECIALIZATION_OPTIONS, englishOf, tamilOf } from "../lib/bilingual";
 import { Search } from "lucide-react";
 
 export default function Agents() {
-  const agents = useAllAgents();
-  const { loading, error, retry } = useCatalogStatus("agents");
+  const { status, agents, unlock, retry } = usePartnerDirectory();
   // District and city lists come from the master location API; agents carry
   // both names, so the filter matches on whichever level is picked.
   const [districts, setDistricts] = useState([]);
@@ -37,6 +37,10 @@ export default function Agents() {
     (!q || `${a.name} ${a.agency}`.toLowerCase().includes(q.toLowerCase()))
   ), [agents, district, city, spec, q]);
 
+  if (status === "locked") {
+    return <Container className="py-16"><DirectoryLock onUnlock={unlock} /></Container>;
+  }
+
   return (
     <Container className="py-8">
       <h1 className="text-2xl font-bold">Verified Tamil Nadu Channel Partners</h1>
@@ -54,8 +58,8 @@ export default function Agents() {
       </div>
       <div className="mt-6">
         <ResultsState
-          loading={loading}
-          error={error}
+          loading={status === "loading"}
+          error={status === "error"}
           onRetry={retry}
           isEmpty={list.length === 0}
           skeletonCount={8}

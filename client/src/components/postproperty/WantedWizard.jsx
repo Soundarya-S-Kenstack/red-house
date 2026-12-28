@@ -5,6 +5,8 @@ import Select from "../common/Select";
 import Chip from "../common/Chip";
 import MultiLocationPicker from "./MultiLocationPicker";
 import AmenitiesPicker from "./AmenitiesPicker";
+import CustomerContactField from "./CustomerContactField";
+import { CUSTOMER_PHONE_INVALID, isMobile } from "../../hooks/useAccountContact";
 import FacingMultiPicker from "./FacingMultiPicker";
 import { api, ApiError } from "../../lib/api";
 import { useUiStore } from "../../store/useUiStore";
@@ -110,6 +112,9 @@ export default function WantedWizard({ onDone, onBack, existing }) {
   };
   const removeNearby = (v) => setF((s) => ({ ...s, nearbyAreas: s.nearbyAreas.filter((x) => x !== v) }));
 
+  // Super Admin only: the customer this requirement is posted for.
+  const [customerPhone, setCustomerPhone] = useState((user?.role === "super_admin" && existing?.contactPhone) || "");
+
   // Contact step dropped from the UI — the poster is always a signed-in
   // channel partner here (route is behind RequireAgent), so contact details
   // come straight from their account instead of being re-entered.
@@ -132,6 +137,7 @@ export default function WantedWizard({ onDone, onBack, existing }) {
     const errors = [];
     switch (step) {
       case 0: {
+        if (customerPhone && !isMobile(customerPhone)) errors.push(CUSTOMER_PHONE_INVALID);
         if (!f.type) errors.push("Select a property type");
         if (!withDraft(f.locations, f.locDraft).length) errors.push("Add at least one preferred location");
         break;
@@ -191,7 +197,7 @@ export default function WantedWizard({ onDone, onBack, existing }) {
         maintenanceAmount: f.wantedFor === "rent_lease" && !f.maintenanceIncluded && f.maintenanceAmount ? Number(f.maintenanceAmount) : undefined,
         furnishing: f.furnishing,
         amenities: f.amenities,
-        agent: f.agent,
+        agent: customerPhone ? { ...f.agent, phone: customerPhone } : f.agent,
       });
       onDone(created);
     } catch (e) {
@@ -215,6 +221,7 @@ export default function WantedWizard({ onDone, onBack, existing }) {
         <div className={WIZARD_BODY}>
           {step === 0 && (
             <div className={WIZARD_STEP}>
+              <CustomerContactField value={customerPhone} onChange={setCustomerPhone} />
               <FormBlock tint="amber" icon={Sparkles} title="Requirement Type & Category">
                 <div className="space-y-4">
                   <div className="grid grid-cols-2 gap-3">

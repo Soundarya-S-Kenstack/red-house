@@ -12,8 +12,7 @@ const CONTACT_COPY = {
   defaultMessage: "",
   cta: "Send enquiry",
 };
-import { formatArea, formatListingPrice, formatPossession, listingContactLinks } from "../../lib/format";
-import { useCatalogStore } from "../../store/useCatalogStore";
+import { formatArea, formatListingPrice, formatPossession, listingContactLinks, listingPriceText } from "../../lib/format";
 import ListingPurposeTag from "./ListingPurposeTag";
 import { useFavoritesStore } from "../../store/useFavoritesStore";
 import { useCompareStore, COMPARE_MAX } from "../../store/useCompareStore";
@@ -26,8 +25,7 @@ function buildDescription(p) {
   if (p.description) return p.description;
   const bhk = p.bhk?.length ? p.bhk.join("/") + " BHK" : p.type;
   const area = (p.areaMin || p.areaMax) ? formatArea(p.areaMin, p.areaMax, p.areaUnit) : null;
-  const priceInfo = formatListingPrice(p);
-  const price = priceInfo.suffix ? `${priceInfo.amount} ${priceInfo.suffix}` : priceInfo.amount;
+  const price = listingPriceText(p);
   const location = [p.locality, p.city].filter(Boolean).join(", ");
   const parts = [
     `This well-known project offers ${bhk} ${p.type?.toLowerCase() || "homes"} in ${location}.`,
@@ -54,12 +52,8 @@ export default function PropertyCard({ property: p, className, compact = false, 
   const description = buildDescription(p);
   const priceDisplay = formatListingPrice(p);
   // Call / WhatsApp open the dialer or chat directly instead of the enquiry
-  // form. The channel partner's phone from the already-cached agents list (no
-  // fetch per card) backs up the server-resolved ownerPhone.
-  const agentPhone = useCatalogStore((s) =>
-    p?.agentId != null ? s.agents.find((a) => String(a.id) === String(p.agentId))?.phone : null
-  );
-  const directLinks = p ? listingContactLinks(p, agentPhone) : null;
+  // form; ownerPhone is resolved by the server.
+  const directLinks = p ? listingContactLinks(p) : null;
 
   const imgSrc = (Array.isArray(p?.images) && p.images[0]) || p?.image || p?.img || FALLBACK_PROPERTY_IMAGE;
 

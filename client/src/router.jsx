@@ -47,6 +47,7 @@ const PostJv = lazy(() => import("./pages/PostJv"));
 const JointVentures = lazy(() => import("./pages/JointVentures"));
 const PostProduct = lazy(() => import("./pages/PostProduct"));
 const PostService = lazy(() => import("./pages/PostService"));
+const Shorts = lazy(() => import("./pages/Shorts"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 
 const AgentDashboard = lazy(() => import("./pages/agent/AgentDashboard"));
@@ -61,6 +62,9 @@ const AgentOfferings = lazy(() => import("./pages/agent/AgentOfferings"));
 const AgentQr        = lazy(() => import("./pages/agent/AgentQr"));
 
 const AgentAdvertisements = lazy(() => import("./pages/agent/AgentAdvertisements"));
+
+const AgentShorts = lazy(() => import("./pages/agent/AgentShorts"));
+const AdminShorts = lazy(() => import("./pages/admin/AdminShorts"));
 
 const AdminLogin = lazy(() => import("./pages/admin/AdminLogin"));
 const AdminDashboard = lazy(() => import("./pages/admin/AdminDashboard"));
@@ -94,6 +98,7 @@ export const router = createBrowserRouter([
       { path: "product/:slug", handle: { dynamicTitle: true }, element: wrap(ProductDetails) },
       { path: "services", handle: { title: "Home Services" }, element: wrap(CatalogPage, { kind: "service" }) },
       { path: "service/:slug", handle: { dynamicTitle: true }, element: wrap(ServiceDetails) },
+      { path: "shorts/:publicId?", handle: { title: "Shorts" }, element: wrap(Shorts) },
       { path: "agents", handle: { title: "Channel Partners" }, element: wrap(Agents) },
       { path: "agents/:id", handle: { dynamicTitle: true }, element: wrap(AgentDetails) },
       { path: "become-agent", handle: { title: "Become a Channel Partner" }, element: wrap(AgentRegister) },
@@ -139,6 +144,7 @@ export const router = createBrowserRouter([
       { path: "offerings", handle: { title: "Partner Home" }, element: wrap(AgentOfferings) },
       { path: "qr", handle: { title: "My QR Code" }, element: wrap(AgentQr) },
       { path: "listings", handle: { title: "My Listings" }, element: wrap(AgentListings) },
+      { path: "shorts", handle: { title: "My Shorts" }, element: wrap(AgentShorts) },
       { path: "advertisements", handle: { title: "My Advertisements" }, element: wrap(AgentAdvertisements) },
       { path: "listings/properties", handle: { title: "My Properties" }, element: wrap(AgentListings, { lockedKind: "property" }) },
       { path: "listings/projects", handle: { title: "My Projects" }, element: wrap(AgentListings, { lockedKind: "project" }) },
@@ -181,6 +187,7 @@ export const router = createBrowserRouter([
       { path: "enquiries", handle: { title: "Enquiries" }, element: <RequirePermission anyOf={["listings.view", "analytics.view"]}>{wrap(AdminEnquiries)}</RequirePermission> },
       { path: "agents", handle: { title: "Channel Partners" }, element: <RequirePermission anyOf={["agents.view"]}>{wrap(AdminAgents)}</RequirePermission> },
       { path: "advertisements", handle: { title: "Advertisements" }, element: <RequirePermission anyOf={["settings.manage"]}>{wrap(AdminAdvertisements)}</RequirePermission> },
+      { path: "shorts", handle: { title: "Shorts" }, element: <RequirePermission anyOf={["listings.approve"]}>{wrap(AdminShorts)}</RequirePermission> },
       { path: "whatsapp", handle: { title: "WhatsApp" }, element: <RequirePermission anyOf={["settings.manage"]}>{wrap(AdminWhatsapp)}</RequirePermission> },
       { path: "master", handle: { title: "Master Data" }, element: <RequirePermission anyOf={["master.manage"]}>{wrap(AdminMaster)}</RequirePermission> },
       { path: "reports", handle: { title: "Reports" }, element: <RequirePermission anyOf={["analytics.view"]}>{wrap(AdminReports)}</RequirePermission> },

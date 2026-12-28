@@ -10,7 +10,8 @@ import UnitPriceInput from "../postproperty/UnitPriceInput";
 import NearbyAreasEditor from "../postproperty/NearbyAreasEditor";
 import MapPinPicker from "../common/MapPinPicker";
 import { adminApi } from "../../lib/adminApi";
-import { useAccountContact } from "../../hooks/useAccountContact";
+import CustomerContactField from "../postproperty/CustomerContactField";
+import { CUSTOMER_PHONE_INVALID, isMobile, listingPhone, useAccountContact } from "../../hooks/useAccountContact";
 import { ApiError } from "../../lib/api";
 import { useUiStore } from "../../store/useUiStore";
 import { useProjectTypes } from "../../hooks/useMasterData";
@@ -23,7 +24,7 @@ import { useScrollToTop } from "../../hooks/useScrollToTop";
  * the public form all capture the same fields.
  *
  *   Step 1: Basics, location, contact, sites
- *   Step 2: Media & amenities (10 photos, YouTube, Society/Furniture only)
+ *   Step 2: Media & amenities (10 photos, YouTube; furniture is per site)
  *   Step 3: Loan, about us, description (description last)
  *
  * Per requirement #14 there is deliberately no price range, BHK or raw
@@ -40,7 +41,7 @@ const emptyForm = {
   builder: "", possessionStatus: "", launchDate: "",
   districtId: "", district: "", cityId: "", city: "", areaId: "", locality: "",
   address: "",
-  contactPhone: "", whatsappPhone: "", aboutUs: "",
+  contactPhone: "", customerPhone: "", aboutUs: "",
   totalUnits: "", availableUnits: "",
   unitPrice: "", priceUnit: "per_cent",
   plots: [],
@@ -75,7 +76,7 @@ function seedFromExisting(row) {
     locality: row.locality || "",
     address: row.address || "",
     contactPhone: row.contactPhone || row.contact_phone || "",
-    whatsappPhone: row.whatsappPhone || row.whatsapp_phone || "",
+    customerPhone: row.contactPhone || row.contact_phone || "",
     aboutUs: row.aboutUs || row.about_us || "",
     totalUnits: row.totalUnits ?? row.total_units ?? "",
     availableUnits: row.availableUnits ?? row.available_units ?? "",
@@ -109,9 +110,9 @@ export default function ProjectFormWizard({ existing = null, onDone, onCancel, l
   const [submitting, setSubmitting] = useState(false);
   const toast = useUiStore((s) => s.showToast);
   const set = (k, v) => setF((s) => ({ ...s, [k]: v }));
-  // No contact fields: a new project is reached on the account\'s number.
+  // Used when no customer number is typed.
   useAccountContact(!isEdit, ({ phone }) =>
-    setF((s) => ({ ...s, contactPhone: s.contactPhone || phone, whatsappPhone: s.whatsappPhone || phone })));
+    setF((s) => ({ ...s, contactPhone: s.contactPhone || phone })));
 
   // Scrolls the real scroll owner after layout — `window.scrollTo` alone is a
   // no-op here, see the hook.
@@ -125,10 +126,7 @@ export default function ProjectFormWizard({ existing = null, onDone, onCancel, l
         if (!f.type) errors.push("Select project type");
         if (!f.district) errors.push("Select district");
         if (!f.city) errors.push("Select city");
-        // Optional, but never saved when malformed — buyers call these and
-        // the server now rejects them too.
-        if (f.contactPhone && !/^[6-9]\d{9}$/.test(f.contactPhone)) errors.push("Contact number must be a valid 10-digit mobile");
-        if (f.whatsappPhone && !/^[6-9]\d{9}$/.test(f.whatsappPhone)) errors.push("WhatsApp number must be a valid 10-digit mobile");
+        if (f.customerPhone && !isMobile(f.customerPhone)) errors.push(CUSTOMER_PHONE_INVALID);
         if (f.unitPrice !== "" && !(Number(f.unitPrice) > 0)) errors.push("Unit price must be a positive amount");
         break;
       case 1:
@@ -170,8 +168,10 @@ export default function ProjectFormWizard({ existing = null, onDone, onCancel, l
         launchDate: f.launchDate || null,
         district: f.district, city: f.city, locality: f.locality || undefined,
         address: f.address || undefined,
-        contactPhone: f.contactPhone || undefined,
-        whatsappPhone: f.whatsappPhone || undefined,
+        contactPhone: listingPhone(f, existing) || undefined,
+        // An older project's separate WhatsApp number stays unless the contact changed.
+        whatsappPhone: (existing?.whatsappPhone && f.customerPhone === (existing.contactPhone || "")
+          ? existing.whatsappPhone : listingPhone(f, existing)) || undefined,
         aboutUs: f.aboutUs || undefined,
         totalUnits: f.totalUnits ? Number(f.totalUnits) : undefined,
         availableUnits: f.availableUnits ? Number(f.availableUnits) : undefined,
@@ -215,6 +215,7 @@ export default function ProjectFormWizard({ existing = null, onDone, onCancel, l
       <div className="space-y-6 sm:space-y-8 px-1">
         {step === 0 && (
           <div className="space-y-8">
+            <CustomerContactField value={f.customerPhone} onChange={(v) => set("customerPhone", v)} />
             <FormBlock icon={Building2} title="Project Basics" desc="Project name, type, developer and possession.">
               <div className="grid gap-4 sm:grid-cols-2">
                 <Input label="Project Title *" value={f.title} onChange={(e) => set("title", e.target.value)} placeholder="e.g. Marina Cove Residences" />
@@ -299,8 +300,8 @@ export default function ProjectFormWizard({ existing = null, onDone, onCancel, l
               <Input label="YouTube Link" value={f.videoUrl} onChange={(e) => set("videoUrl", e.target.value)} placeholder="https://youtube.com/watch?v=..." />
             </FormBlock>
 
-            <FormBlock icon={Sparkles} title="Amenities & Facilities" desc="Society and Furniture amenities only.">
-              <AmenitiesPicker selected={f.amenities} onChange={(v) => set("amenities", v)} />
+            <FormBlock icon={Sparkles} title="Amenities & Facilities" desc="Furniture is chosen per site, in Sites / Plots.">
+              <AmenitiesPicker excludeGroup="furniture" selected={f.amenities} onChange={(v) => set("amenities", v)} />
             </FormBlock>
           </div>
         )}

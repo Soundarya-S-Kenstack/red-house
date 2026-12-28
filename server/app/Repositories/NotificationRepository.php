@@ -17,6 +17,14 @@ class NotificationRepository extends BaseRepository
         ]);
     }
 
+    public function pushToSuperAdmins(string $type, string $title, ?string $body = null, ?array $data = null): void
+    {
+        $ids = $this->db()->query("SELECT id FROM users WHERE role_id = 1 AND status = 'active' AND deleted_at IS NULL");
+        foreach ($ids->fetchAll(\PDO::FETCH_COLUMN) as $id) {
+            $this->push((int) $id, $type, $title, $body, $data);
+        }
+    }
+
     public function forUser(int $userId, int $limit, int $offset, bool $unreadOnly = false): array
     {
         $filter = $unreadOnly ? 'AND read_at IS NULL' : '';

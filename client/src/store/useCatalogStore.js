@@ -1,18 +1,21 @@
 import { create } from "zustand";
 import { api } from "../lib/api";
-import { readPersisted, writePersisted } from "../lib/persist";
+import { readPersisted, removePersisted, writePersisted } from "../lib/persist";
 
 // Shared in-memory cache for the catalogue-wide reads (properties, projects,
-// agents, products, services). The API returns the full active catalogue in
+// products, services). The API returns the full active catalogue in
 // one call (small dataset), so we fetch each list once per page load and let
 // every hook that needs it read from this single cache instead of re-fetching.
 const RESOURCES = {
   properties: "/properties",
   projects: "/projects",
-  agents: "/agents",
   products: "/products",
   services: "/services",
 };
+
+// The partner list used to be kept here too; it is behind a password now, so
+// drop the copy earlier visits left in this browser.
+removePersisted("catalog.agents");
 
 const initialState = {};
 const initialStatus = {};

@@ -3,8 +3,8 @@ import { api } from "../lib/api";
 import { useAuthStore } from "../store/useAuthStore";
 
 /**
- * Listing forms have no contact fields: a new listing is reached on the
- * poster's registered number. Resolves the signed-in account's contact —
+ * A new listing is reached on the poster's registered number, unless a Super
+ * Admin types the customer's number (CustomerContactField). Resolves the signed-in account's contact —
  * partner profile first, then a fresh read of the account (the copy saved at
  * sign-in can predate a phone added in Settings) — and hands it to `apply`
  * once. Skipped when `enabled` is false (e.g. editing, where the listing
@@ -36,5 +36,19 @@ export function useAccountContact(enabled, apply) {
   }, [enabled]);
 }
 
+export const isMobile = (v) => /^[6-9]\d{9}$/.test(v || "");
+
+export const CUSTOMER_PHONE_INVALID = "Customer contact number must be a valid 10-digit mobile";
+
+/**
+ * The number an admin form saves: the customer's when typed, else the owner's
+ * (editing) or the signed-in account's (new listing).
+ */
+export function listingPhone(f, existing) {
+  if (f.customerPhone) return f.customerPhone;
+  const owner = String(existing?.ownerPhone ?? existing?.owner_phone ?? "").replace(/\D/g, "").slice(-10);
+  return isMobile(owner) ? owner : f.contactPhone;
+}
+
 export const ACCOUNT_PHONE_MISSING_ADMIN =
-  "Your account has no mobile number. Add one in Admin → Settings, then publish.";
+  "Enter the customer contact number, or add a mobile number to your account in Admin → Settings.";

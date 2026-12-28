@@ -1,36 +1,49 @@
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "../../lib/api";
 import { useAuth } from "../../hooks/useAuth";
 import { useAuthStore } from "../../store/useAuthStore";
+import CustomerContactField from "./CustomerContactField";
 
 /** The account has no usable mobile — shown by the wizards' step validation. */
 export const ACCOUNT_PHONE_MISSING =
-  "Your account has no mobile number. Add one in your profile settings, then publish.";
+  "This listing has no valid mobile number. Check the contact number, or add one in your profile settings.";
 
 /**
- * Listing contact, taken from the poster's account — there is no form for it.
+ * Listing contact, taken from the poster's account. Partners have no field for
+ * it; a Super Admin can type the customer's number instead (shown while
+ * `visible`, starting from `savedPhone` when editing).
  * Buyers' Call / WhatsApp reach the registered number: the channel partner
  * profile's number for partners, otherwise the account's own phone (OTP
- * sign-ups always have one). Renders nothing; mount it once per wizard so the
+ * sign-ups always have one). Mount it once per wizard, on every step, so the
  * `agent` block is filled before the last step's validation runs.
  *
  * The parent form's `agent` object receives:
  *   postedBy ("agent" for partners, the form's default otherwise),
  *   name, phone, email, agencyName, specialization, licenseNo, reraId
  */
-export default function AgentDetailsStep({ value, onChange }) {
-  const { user, isAgent } = useAuth();
+export default function AgentDetailsStep({ value, onChange, visible = false, savedPhone }) {
+  const { user, isAgent, isSuperAdmin } = useAuth();
+  const [customer, setCustomer] = useState((isSuperAdmin && savedPhone) || "");
+  const customerRef = useRef(customer);
+  const [accountPhone, setAccountPhone] = useState("");
+
+  const changeCustomer = (v) => {
+    customerRef.current = v;
+    setCustomer(v);
+    onChange({ ...value, phone: v || accountPhone });
+  };
 
   useEffect(() => {
     let alive = true;
     const apply = (acct, profile) => {
       if (!alive) return;
       const digits = String(profile?.phone || acct?.phone || "").replace(/\D/g, "").slice(-10);
+      setAccountPhone(digits);
       onChange({
         ...value,
         ...(profile ? { postedBy: "agent" } : {}),
         name: profile?.name || acct?.name || "",
-        phone: digits,
+        phone: customerRef.current || digits,
         email: profile?.email || acct?.email || "",
         agencyName: profile?.agency || value.agencyName || "",
         specialization: profile?.specialization || value.specialization || "Residential",
@@ -51,5 +64,5 @@ export default function AgentDetailsStep({ value, onChange }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isAgent]);
 
-  return null;
+  return visible ? <CustomerContactField value={customer} onChange={changeCustomer} /> : null;
 }

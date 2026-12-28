@@ -10,16 +10,13 @@ const GROUP_LABELS = {
   general: "General",
 };
 const GROUP_ORDER = ["society", "furniture", "general"];
-// Every group is surfaced. "general" used to be hidden here, which silently
-// dropped 20 of the 38 master amenities (Parking, Lift, CCTV, Power Backup...)
-// from the posting wizard even though admins could manage them.
-const HIDDEN_GROUPS = new Set();
 
 /**
  * Multi-select from master Amenities, grouped by amenity.group_name
- * (society / furniture / general).
+ * (society / furniture / general). `excludeGroup` drops a group the form asks
+ * for elsewhere; items of it already saved stay listed so they can be removed.
  */
-export default function AmenitiesPicker({ selected = [], onChange }) {
+export default function AmenitiesPicker({ selected = [], onChange, excludeGroup }) {
   const [amenities, setAmenities] = useState([]);
 
   useEffect(() => { api.get("/master/amenities").then(setAmenities).catch(() => {}); }, []);
@@ -28,11 +25,11 @@ export default function AmenitiesPicker({ selected = [], onChange }) {
     const buckets = {};
     for (const a of amenities) {
       const g = a.group_name || a.group || "general";
-      if (HIDDEN_GROUPS.has(g)) continue;
+      if (g === excludeGroup && !selected.includes(a.code)) continue;
       (buckets[g] ||= []).push(a);
     }
     return buckets;
-  }, [amenities]);
+  }, [amenities, excludeGroup, selected]);
 
   const toggle = (code) => {
     onChange(selected.includes(code) ? selected.filter((c) => c !== code) : [...selected, code]);
@@ -40,7 +37,7 @@ export default function AmenitiesPicker({ selected = [], onChange }) {
 
   const groupsToShow = [
     ...GROUP_ORDER.filter((g) => grouped[g]?.length),
-    ...Object.keys(grouped).filter((g) => !GROUP_ORDER.includes(g) && !HIDDEN_GROUPS.has(g)),
+    ...Object.keys(grouped).filter((g) => !GROUP_ORDER.includes(g)),
   ];
 
   if (!amenities.length) {

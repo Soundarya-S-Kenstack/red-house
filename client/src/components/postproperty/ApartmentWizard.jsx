@@ -270,7 +270,7 @@ export default function ApartmentWizard({ onDone, onBack, existing }) {
         </div>
 
         <div className={WIZARD_BODY}>
-          <AgentDetailsStep value={f.agent} onChange={(v) => set("agent", v)} />
+          <AgentDetailsStep value={f.agent} onChange={(v) => set("agent", v)} visible={step === 0} savedPhone={existing?.contactPhone} />
           {step === 0 && (
             <div className={WIZARD_STEP}>
               <FormBlock icon={Building2} title="Project">

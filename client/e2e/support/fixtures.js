@@ -45,7 +45,7 @@ export function apiClient(request, token) {
 }
 
 /** Puts a session where the SPA restores it from (zustand persist). */
-async function seedSession(page, session) {
+export async function seedSession(page, session) {
   await page.addInitScript((s) => {
     localStorage.setItem(
       "cholan.auth",

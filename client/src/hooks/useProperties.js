@@ -17,13 +17,6 @@ export function useAllProjects() {
   return projects;
 }
 
-export function useAllAgents() {
-  const agents = useCatalogStore((s) => s.agents);
-  const ensureAgents = useCatalogStore((s) => s.ensureAgents);
-  useEffect(() => { ensureAgents(); }, [ensureAgents]);
-  return agents;
-}
-
 /**
  * Load state for one or more catalogue resources, so pages can tell "still
  * loading" and "the request failed" apart from "there is genuinely nothing
@@ -69,36 +62,40 @@ export function useProperty(slug) {
   }, [slug, properties, projects, status]);
 }
 
-/**
- * undefined while loading, null once loaded with no match — mirrors
- * useProperty. Returning null during load made AgentDetails render a
- * definitive "Agent not found" on every visit before the data arrived.
- */
-export function useAgent(id) {
-  const agents = useAllAgents();
-  const status = useCatalogStore((s) => s.status);
-  // The catalogue holds only the top 100 agents by rating, so a newer agent
-  // (e.g. one whose profile QR code was just scanned) is fetched on its own.
-  const [direct, setDirect] = useState({ id: null, agent: undefined });
+// Profiles already loaded on this visit, so moving between a partner's listings
+// doesn't fetch the same profile again.
+const agentCache = new Map();
 
-  const fromCatalog = useMemo(() => agents.find((a) => String(a.id) === String(id)), [agents, id]);
-  const catalogDone = !(status.agents === "idle" || status.agents === "loading");
-  const needsFetch = !fromCatalog && catalogDone && id != null;
+/**
+ * One partner's public profile. `agent` is undefined while loading (or after a
+ * failed load, when `error` is true) and null when there is no such partner.
+ */
+export function useAgentStatus(id) {
+  const key = id == null ? null : String(id);
+  const [result, setResult] = useState({ key: null });
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    if (!needsFetch) return undefined;
+    if (key === null || agentCache.has(key)) return undefined;
     let cancelled = false;
-    api.get(`/agents/${encodeURIComponent(id)}`)
-      .then((agent) => { if (!cancelled) setDirect({ id, agent: agent || null }); })
-      .catch(() => { if (!cancelled) setDirect({ id, agent: null }); });
+    api.get(`/agents/${encodeURIComponent(key)}`)
+      .then((agent) => {
+        agentCache.set(key, agent);
+        if (!cancelled) setResult({ key, agent });
+      })
+      .catch((e) => { if (!cancelled) setResult(e?.status === 404 ? { key, agent: null } : { key, error: true }); });
     return () => { cancelled = true; };
-  }, [needsFetch, id]);
+  }, [key, attempt]);
 
-  if (fromCatalog) return fromCatalog;
-  if (!catalogDone) return undefined;
-  if (id == null) return null;
-  return String(direct.id) === String(id) ? direct.agent : undefined;
+  const retry = () => { setResult({ key: null }); setAttempt((n) => n + 1); };
+  if (key === null) return { agent: null, error: false, retry };
+  if (agentCache.has(key)) return { agent: agentCache.get(key), error: false, retry };
+  const mine = result.key === key;
+  return { agent: mine ? result.agent : undefined, error: mine && !!result.error, retry };
 }
+
+/** The partner alone: undefined while loading, null when not found. */
+export const useAgent = (id) => useAgentStatus(id).agent;
 
 export function useFilteredProperties(filters, source = "auto") {
   const properties = useAllProperties();

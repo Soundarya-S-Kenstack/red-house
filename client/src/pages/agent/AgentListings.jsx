@@ -3,7 +3,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Pencil, Share2, Trash2, Plus, Eye, ExternalLink, Search, SlidersHorizontal, X } from "lucide-react";
 import { api, ApiError } from "../../lib/api";
 import { useUiStore } from "../../store/useUiStore";
-import { formatINR, listingContactLinks, listingKindLabel, relativeDate } from "../../lib/format";
+import { formatINR, listingContactLinks, listingKindLabel, listingPriceText, pricedByUnit, relativeDate } from "../../lib/format";
 import { jvHeadline } from "../../lib/jv";
 import {
   PageHeader, StatusBadge, TableCard, Thead, Th, Tbody, Tr, Td, DataState, Select
@@ -67,6 +67,7 @@ function displayPrice(item) {
   if (item.listingKind === "product") return formatINR(item.discountPrice ?? item.price);
   if (item.listingKind === "service") return item.pricingPlans?.length ? `${item.pricingPlans.length} plan(s)` : "—";
   if (item.monthlyRent) return `${formatINR(item.monthlyRent)}/mo`;
+  if (pricedByUnit(item)) return listingPriceText(item);
   if (item.priceMin) return formatINR(item.priceMin);
   return "—";
 }

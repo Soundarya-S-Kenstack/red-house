@@ -11,6 +11,7 @@ use App\Repositories\MasterLocationRepository;
 use App\Repositories\ProductCategoryRepository;
 use App\Repositories\ProductRepository;
 use App\Repositories\PublicIdRepository;
+use App\Repositories\SocialPostRepository;
 
 /**
  * Product Posting Flow: Category/Subcategory -> Product Details (name,
@@ -79,7 +80,7 @@ class ProductService
         // Listing, images, features and the claimed public ID commit together,
         // so a failed post neither leaves a partial row nor burns an ID.
         Database::transaction(function () use ($userId, $data, $agent, $slug, $categoryId, $district, $city, $area) {
-            $productId = $this->products->insert([
+            $productId = $this->products->insert($this->contactColumn($data) + [
                 'uuid' => Str::uuid4(),
                 'public_id' => $this->publicIds->next(),
                 'slug' => $slug,
@@ -143,6 +144,9 @@ class ProductService
         if (array_key_exists('discountPrice', $data)) {
             $updates['discount_price'] = $data['discountPrice'];
         }
+        if (array_key_exists('contactPhone', $data)) {
+            $updates += $this->contactColumn($data);
+        }
         if (!empty($updates)) {
             // Edits no longer send a listing back for re-approval (#4).
             $this->products->update($productId, $updates);
@@ -158,7 +162,18 @@ class ProductService
             $this->products->replaceItems($productId, $data['items']);
         }
         $row = $this->products->find($productId);
+        SocialPostRepository::syncListing('product', $productId);
         return $this->mapRow($this->products->findBySlugWithRelations($row['slug']));
+    }
+
+    /** The customer number typed on the admin form (schema_v38), when the DB has the column. */
+    private function contactColumn(array $data): array
+    {
+        if (!$this->products->hasColumn('contact_phone')) {
+            return [];
+        }
+        $digits = substr(preg_replace('/\D+/', '', (string) ($data['contactPhone'] ?? '')), -10);
+        return ['contact_phone' => preg_match('/^[6-9]\d{9}$/', $digits) ? $digits : null];
     }
 
     private function resolveCategoryId(array $data): ?int
@@ -223,6 +238,7 @@ class ProductService
             'images' => $row['_images'] ?? [],
             'features' => $row['_features'] ?? [],
             'items' => $row['_items'] ?? [],
+            'contactPhone' => ($row['contact_phone'] ?? null) ?: null,
             'agentId' => $row['agent_id'] !== null ? (int) $row['agent_id'] : null,
             'userId' => (int) $row['user_id'],
             'status' => $row['status'],

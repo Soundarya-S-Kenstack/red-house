@@ -4,7 +4,7 @@ import Container from "../components/common/Container";
 import EmptyState from "../components/common/EmptyState";
 import { useCompareStore } from "../store/useCompareStore";
 import { useAllProperties, useAllProjects } from "../hooks/useProperties";
-import { formatArea, formatBHK, formatPossession, formatPropertyAge, formatRange } from "../lib/format";
+import { formatArea, formatBHK, formatPossession, formatPropertyAge, listingPriceText } from "../lib/format";
 import { useMemo } from "react";
 import { BilingualField, BilingualJoin, BilingualText } from "../components/common/Bilingual";
 import { useAmenityRows, usePropertyFacing } from "../hooks/useMasterData";
@@ -26,7 +26,7 @@ export default function Compare() {
   const rows = [
     ["Image", (p) => <img src={p.images?.[0]} alt={p.title} className="w-full h-32 object-cover rounded-lg" />],
     ["Title", (p) => <Link to={`/property/${p.slug}`} className="font-semibold text-ink hover:text-brand">{p.title}</Link>],
-    ["Price", (p) => <span className="font-semibold text-brand-accentDark">{formatRange(p.priceMin, p.priceMax)}</span>],
+    ["Price", (p) => <span className="font-semibold text-brand-accentDark">{listingPriceText(p)}</span>],
     ["Configuration", (p) => formatBHK(p.bhk) || "—"],
     ["Area", (p) => formatArea(p.areaMin, p.areaMax, p.areaUnit)],
     ["Type", (p) => (p.type ? <BilingualField row={p} field="type" /> : "—")],

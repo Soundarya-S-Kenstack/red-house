@@ -1,5 +1,6 @@
 import { Link, NavLink, useLocation } from "react-router-dom";
-import { ChevronRight, Heart, Home, Layers, LogIn, Search, User } from "lucide-react";
+import { MotionConfig, motion } from "framer-motion";
+import { ChevronRight, Clapperboard, Home, Layers, LogIn, Search, User } from "lucide-react";
 import Drawer from "../common/Drawer";
 import Logo from "./Logo";
 import { primaryNav, bottomTabs } from "../../config/site";
@@ -7,14 +8,55 @@ import { useUiStore } from "../../store/useUiStore";
 import { useAuthStore } from "../../store/useAuthStore";
 import { cn } from "../../lib/cn";
 
-const iconMap = { Home, Search, Heart, Layers, User };
+const iconMap = { Home, Search, Clapperboard, Layers, User };
+
+const spring = { type: "spring", stiffness: 420, damping: 32 };
+
+/** The phone tab bar: a highlight slides to the open tab, whose icon fills in and pops. */
+function BottomBar() {
+  const { pathname } = useLocation();
+  const current = bottomTabs.findIndex((t) => pathname === t.to || (t.to !== "/" && pathname.startsWith(t.to)));
+
+  return (
+    <MotionConfig reducedMotion="user">
+      <nav aria-label="Main" className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-line shadow-pop">
+        <ul className="relative grid grid-cols-5">
+          <motion.li
+            aria-hidden="true" className="pointer-events-none absolute left-0 top-1 flex w-1/5 justify-center"
+            initial={false} animate={{ x: `${Math.max(current, 0) * 100}%`, opacity: current < 0 ? 0 : 1 }} transition={spring}
+          >
+            <span className="h-7 w-14 rounded-full bg-brand/10" />
+          </motion.li>
+          {bottomTabs.map((t, i) => {
+            const Icon = iconMap[t.icon] || Home;
+            const active = i === current;
+            return (
+              <li key={t.label} className="relative">
+                <NavLink to={t.to} className="block select-none [-webkit-tap-highlight-color:transparent]">
+                  <motion.span
+                    whileTap={{ scale: 0.85 }} transition={spring}
+                    className={cn("flex flex-col items-center gap-0.5 py-2 text-[11px] transition-colors duration-200", active ? "font-semibold text-brand" : "text-ink-secondary")}
+                  >
+                    <motion.span initial={false} animate={{ scale: active ? [0.8, 1.2, 1] : 1 }} transition={{ duration: 0.35 }}>
+                      <Icon className={cn("h-5 w-5 transition-[fill] duration-200", active ? "fill-brand/25" : "fill-transparent")} />
+                    </motion.span>
+                    {t.label}
+                  </motion.span>
+                </NavLink>
+              </li>
+            );
+          })}
+        </ul>
+      </nav>
+    </MotionConfig>
+  );
+}
 
 export default function MobileNav() {
   const open = useUiStore((s) => s.mobileNavOpen);
   const close = useUiStore((s) => s.closeMobileNav);
   const openLogin = useUiStore((s) => s.openLogin);
   const isAuthed = useAuthStore((s) => s.isAuthed);
-  const location = useLocation();
 
   return (
     <>
@@ -70,22 +112,7 @@ export default function MobileNav() {
         </div>
       </Drawer>
 
-      <nav className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-line shadow-pop">
-        <ul className="grid grid-cols-5">
-          {bottomTabs.map((t) => {
-            const Icon = iconMap[t.icon] || Home;
-            const active = location.pathname === t.to || (t.to !== "/" && location.pathname.startsWith(t.to));
-            return (
-              <li key={t.label}>
-                <NavLink to={t.to} className={cn("flex flex-col items-center gap-0.5 py-2 text-[11px]", active ? "text-brand" : "text-ink-secondary")}>
-                  <Icon className="w-5 h-5" />
-                  {t.label}
-                </NavLink>
-              </li>
-            );
-          })}
-        </ul>
-      </nav>
+      <BottomBar />
     </>
   );
 }

@@ -4,9 +4,11 @@ namespace App\Controllers;
 
 use App\Core\ApiException;
 use App\Core\Logger;
+use App\Core\ObjectStorage;
 use App\Core\Request;
 use App\Core\Uploads;
 use App\Helpers\Str;
+use App\Services\ShortsService;
 
 /**
  * Handles Property/Project image and video uploads. Files are validated
@@ -82,7 +84,43 @@ class UploadController
     )];
 }
 
-    private function handle(Request $request, string $folder, array $allowedMime, int $maxBytes, array $extMap, string $defaultExt, string $field = 'image'): string
+    /**
+     * Where the browser should send a short's file: a signed S3 form, or
+     * `form: null` to use the two routes below when S3 isn't set up.
+     */
+    public function shortForm(Request $request): array
+    {
+        $prefix = $this->partnerPrefix($request);
+        $mime = (string) $request->input('mime');
+        $ext = ShortsService::FILE_TYPES[$mime] ?? throw new ApiException('Unsupported file type', 422);
+        if (!ObjectStorage::enabled()) {
+            return ['form' => null];
+        }
+        $key = ObjectStorage::INCOMING . $prefix . date('Ymd') . '-' . Str::randomToken(8) . '.' . $ext;
+        return ['form' => ObjectStorage::uploadForm($key, $mime, ShortsService::maxBytes($mime)), 'key' => $key];
+    }
+
+    /** Shorts are compressed to MP4 in the browser first (client lib/compressVideo.js). */
+    public function shortVideo(Request $request): array
+    {
+        return ['url' => $this->handle($request, 'shorts', ['video/mp4'], self::MAX_VIDEO_BYTES, [], 'mp4', 'video', $this->partnerPrefix($request))];
+    }
+
+    public function shortThumbnail(Request $request): array
+    {
+        return ['url' => $this->handle($request, 'shorts/covers', ['image/jpeg', 'image/webp'], self::MAX_IMAGE_BYTES, [
+            'image/webp' => 'webp',
+        ], 'jpg', 'image', $this->partnerPrefix($request))];
+    }
+
+    /** Names the file after its uploader; ShortsService::uploadedFile() checks it. */
+    private function partnerPrefix(Request $request): string
+    {
+        (new ShortsService())->requireAgent((int) $request->userId);
+        return 'u' . (int) $request->userId . '-';
+    }
+
+    private function handle(Request $request, string $folder, array $allowedMime, int $maxBytes, array $extMap, string $defaultExt, string $field = 'image', string $prefix = ''): string
     {
         $files = $request->files();
         if (empty($files[$field]) || ($files[$field]['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
@@ -124,7 +162,7 @@ class UploadController
             throw new ApiException('Photo upload is unavailable right now. Please try again later.', 500);
         }
 
-        $filename = date('Ymd') . '-' . Str::randomToken(8) . '.' . $ext;
+        $filename = $prefix . date('Ymd') . '-' . Str::randomToken(8) . '.' . $ext;
         $destination = "$dir/$filename";
 
         if (!move_uploaded_file($file['tmp_name'], $destination)) {

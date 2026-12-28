@@ -3,7 +3,7 @@ import { X, Layers } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
 import { useCompareStore } from "../../store/useCompareStore";
 import { useAllProperties, useAllProjects } from "../../hooks/useProperties";
-import { formatRange } from "../../lib/format";
+import { listingPriceText } from "../../lib/format";
 
 export default function CompareBar() {
   const { ids, remove, clear } = useCompareStore();
@@ -28,7 +28,7 @@ export default function CompareBar() {
                   <img src={p.images?.[0]} alt={p.title} className="w-8 h-8 rounded object-cover" />
                   <div className="min-w-0">
                     <div className="text-xs font-medium truncate max-w-[100px]">{p.title}</div>
-                    <div className="text-[10px] text-ink-muted">{formatRange(p.priceMin, p.priceMax)}</div>
+                    <div className="text-[10px] text-ink-muted">{listingPriceText(p)}</div>
                   </div>
                   <button onClick={() => remove(p.id)} className="p-0.5 hover:bg-surface-muted rounded"><X className="w-3.5 h-3.5" /></button>
                 </div>

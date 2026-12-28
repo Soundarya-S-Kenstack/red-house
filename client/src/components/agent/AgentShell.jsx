@@ -136,7 +136,7 @@ export default function AgentShell() {
   const nav = partnerMenu(agentProfile?.id);
 
   return (
-    <div className="agent-scope min-h-screen bg-slate-50">
+    <div className={cn("agent-scope min-h-screen", pathname === "/agent/shorts" ? "bg-white" : "bg-slate-50")}>
       {/* TOP BAR — solid blue */}
       <header className="sticky top-0 z-40 bg-blue-600 shadow-sm">
         <div className="flex items-center justify-between gap-3 h-16 px-4 sm:px-6 lg:px-8">

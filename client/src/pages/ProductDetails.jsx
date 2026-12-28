@@ -1,12 +1,12 @@
 import { Link, useParams } from "react-router-dom";
-import { Check, ChevronRight, MapPin, Share2, Tag } from "lucide-react";
+import { Check, ChevronRight, MapPin, MessageCircle, Phone, Share2, Tag } from "lucide-react";
 import Container from "../components/common/Container";
 import Button from "../components/common/Button";
 import Badge from "../components/common/Badge";
 import EmptyState from "../components/common/EmptyState";
 import ListingPartnerCard from "../components/agent/ListingPartnerCard";
 import { useProduct } from "../hooks/useListings";
-import { formatINR } from "../lib/format";
+import { formatINR, listingContactLinks } from "../lib/format";
 import { useUiStore } from "../store/useUiStore";
 import { shareLink } from "../lib/share";
 import { BilingualField, BilingualJoin } from "../components/common/Bilingual";
@@ -39,6 +39,8 @@ export default function ProductDetails() {
     );
   }
 
+  // Set only when a Super Admin posted this for a customer.
+  const contact = listingContactLinks(p);
   return (
     <div className="bg-surface-muted/40 pb-20">
       <Container className="pt-5">
@@ -144,12 +146,23 @@ export default function ProductDetails() {
             {/* Products aren't supported by POST /enquiries (listingType is
                 property|project only), so route to the contact form with the
                 product prefilled rather than fake a lead submission. */}
-            <Link
-              to={`/contact?subject=${encodeURIComponent(`Product enquiry: ${p.title}`)}`}
-              className="mt-4 flex w-full items-center justify-center rounded-xl bg-brand px-5 py-3 text-sm font-bold text-white hover:bg-brand-dark hover:text-white transition"
-            >
-              Contact Seller
-            </Link>
+            {contact.tel ? (
+              <div className="mt-4 space-y-2.5">
+                <a href={contact.tel} className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand px-5 py-3 text-sm font-bold text-white hover:bg-brand-dark hover:text-white transition">
+                  <Phone className="h-4 w-4" /> Call
+                </a>
+                <a href={contact.whatsapp} target="_blank" rel="noopener noreferrer" className="flex w-full items-center justify-center gap-2 rounded-xl border-2 border-[#25D366] bg-white px-5 py-3 text-sm font-bold text-[#128C4A] hover:bg-[#25D366] hover:text-white transition">
+                  <MessageCircle className="h-4 w-4" /> WhatsApp
+                </a>
+              </div>
+            ) : (
+              <Link
+                to={`/contact?subject=${encodeURIComponent(`Product enquiry: ${p.title}`)}`}
+                className="mt-4 flex w-full items-center justify-center rounded-xl bg-brand px-5 py-3 text-sm font-bold text-white hover:bg-brand-dark hover:text-white transition"
+              >
+                Contact Seller
+              </Link>
+            )}
           </div>
           <ListingPartnerCard agentId={p.agentId} />
         </aside>

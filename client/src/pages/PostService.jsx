@@ -3,6 +3,8 @@ import { Link, useNavigate } from "react-router-dom";
 import { CheckCircle2 } from "lucide-react";
 import Button from "../components/common/Button";
 import { CompactHeader, SubmitBar } from "../components/postproperty/CompactFormLayout";
+import CustomerContactField from "../components/postproperty/CustomerContactField";
+import { CUSTOMER_PHONE_INVALID, isMobile } from "../hooks/useAccountContact";
 import ServiceFormFields from "../components/postproperty/ServiceFormFields";
 import { emptyServiceForm, serviceProblems, buildServicePayload } from "../lib/serviceForm";
 import { useUiStore } from "../store/useUiStore";
@@ -17,6 +19,7 @@ import { api, ApiError } from "../lib/api";
  */
 export default function PostService() {
   const [f, setF] = useState(emptyServiceForm);
+  const [customerPhone, setCustomerPhone] = useState(""); // Super Admin only
   const [submitting, setSubmitting] = useState(false);
   const [published, setPublished] = useState(false);
   const [touched, setTouched] = useState(false);
@@ -80,11 +83,12 @@ export default function PostService() {
   // at the very bottom of a long single-page form.
   useScrollToTop(published);
 
-  const reset = () => { setF(emptyServiceForm); setPublished(false); setTouched(false); };
+  const reset = () => { setF(emptyServiceForm); setCustomerPhone(""); setPublished(false); setTouched(false); };
 
   const submit = async () => {
     setTouched(true);
     const errs = serviceProblems(f);
+    if (customerPhone && !isMobile(customerPhone)) errs.unshift(CUSTOMER_PHONE_INVALID);
     if (errs.length) {
       toast(errs[0], "danger");
       return;
@@ -92,7 +96,7 @@ export default function PostService() {
 
     setSubmitting(true);
     try {
-      await api.post("/services", buildServicePayload(f));
+      await api.post("/services", { ...buildServicePayload(f), ...(customerPhone && { contactPhone: customerPhone }) });
       // Services publish immediately (no admin approval), so the new listing
       // must show up on /services right away — drop the cached list rather
       // than leaving the poster to wonder where their service went.
@@ -139,6 +143,7 @@ export default function PostService() {
       />
 
       <div className="mx-auto max-w-2xl px-4 py-4 space-y-3.5">
+        <CustomerContactField value={customerPhone} onChange={setCustomerPhone} />
         <ServiceFormFields f={f} setF={setF} showErr={touched} />
       </div>
 

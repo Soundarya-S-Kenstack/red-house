@@ -53,11 +53,23 @@ export function formatListingPrice(p) {
     }
     return { label: "Monthly rent", amount: formatRange(p.monthlyRent, null), suffix: "/mo" };
   }
-  // A project with no per-site prices yet still has its single unit price.
-  if (p?.listingType === "project" && p.priceMin == null && p.priceMax == null && p.unitPrice) {
+  // A layout shows the unit price the poster entered, never a figure worked
+  // out from its sites. (Apartments are priced per flat.)
+  if (pricedByUnit(p)) {
     return { label: "Unit price", amount: formatINR(p.unitPrice), suffix: `/ ${priceUnitShort(p.priceUnit)}` };
   }
   return { label: "Best price", amount: formatRange(p?.priceMin, p?.priceMax), suffix: "" };
+}
+
+/** A project whose headline is the entered unit price (layouts). */
+export function pricedByUnit(p) {
+  return p?.listingType === "project" && !!p.unitPrice && (!p.towers?.length || (p.priceMin == null && p.priceMax == null));
+}
+
+/** The headline price as one line: "₹ 45 L", "₹ 15 K /mo", "₹ 2.5 K / sq.ft". */
+export function listingPriceText(p) {
+  const { amount, suffix } = formatListingPrice(p);
+  return suffix ? `${amount} ${suffix}` : amount;
 }
 
 const PRICE_UNIT_SHORT = {
@@ -72,21 +84,6 @@ export function priceUnitShort(code) {
 /** "₹ 1.5 L / cent", or null when the project has no unit price. */
 export function formatUnitPrice(p) {
   return p?.unitPrice ? `${formatINR(p.unitPrice)} / ${priceUnitShort(p.priceUnit)}` : null;
-}
-
-// How many of each price unit make up one cent (1 cent = 435.6 sq.ft).
-export const UNITS_PER_CENT = { per_sqft: 435.6, per_sqm: 40.4686, per_acre: 0.01, per_ground: 435.6 / 2400 };
-
-/**
- * The unit price restated per cent ("₹ 6.5 L / cent") — layouts are bought by
- * the cent, so a project priced per sq.ft / acre / ground also shows this.
- * Null when there is no unit price, it is already per cent, or the unit is
- * not an area.
- */
-export function formatCentPrice(p) {
-  const factor = UNITS_PER_CENT[p?.priceUnit];
-  if (!p?.unitPrice || !factor) return null;
-  return `${formatINR(Math.round(p.unitPrice * factor))} / cent`;
 }
 
 /** "1 - 3 years" from the age range code, falling back to the older exact age. */
@@ -127,6 +124,16 @@ export function calculateEmi(principal, annualRatePct = EMI_ANNUAL_RATE, years =
   const n = years * 12;
   if (r === 0) return Math.round(principal / n);
   return Math.round((principal * r * Math.pow(1 + r, n)) / (Math.pow(1 + r, n) - 1));
+}
+
+/**
+ * Loan amount to start the EMI calculator with on a listing's page: its
+ * lowest total price, or 0 (visitor types it) when it is priced per area. Null when a home loan doesn't apply: rent, PG, JV and Wanted posts.
+ */
+export function emiLoanAmount(p) {
+  if (!["buy", "commercial", "plot", "project"].includes(p?.listingType)) return null;
+  const perArea = p.listingType === "project" ? pricedByUnit(p) : /^per_/.test(p.priceUnit || "");
+  return perArea ? 0 : p.priceMin ?? p.priceMax ?? 0;
 }
 
 /**

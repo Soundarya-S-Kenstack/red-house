@@ -72,12 +72,13 @@ export const primaryNav = [
       { label: "Post Project", to: "/post-project" },
     ],
   },
+  { label: "Shorts", to: "/shorts" },
 ];
 
 export const bottomTabs = [
   { label: "Home", to: "/", icon: "Home" },
   { label: "Search", to: "/search", icon: "Search" },
-  { label: "Favorites", to: "/favorites", icon: "Heart" },
+  { label: "Shorts", to: "/shorts", icon: "Clapperboard" },
   { label: "Compare", to: "/compare", icon: "Layers" },
   // Straight to the post form; RequireAgent handles sign-in / registration.
   { label: "Post", to: "/post-property", icon: "User" },

@@ -13,7 +13,10 @@ import SearchModal from "./components/search/SearchModal";
 
 export default function App() {
   // /search is just the search popup on a plain white page — no site chrome.
-  const bare = useLocation().pathname === "/search";
+  // Shorts fills the screen and draws its own controls.
+  const { pathname } = useLocation();
+  const shorts = /^\/shorts(\/|$)/.test(pathname);
+  const bare = pathname === "/search" || shorts;
   // Bring the stored account up to date once per page load (see refreshUser).
   useEffect(() => { useAuthStore.getState().refreshUser(); }, []);
 
@@ -29,7 +32,7 @@ export default function App() {
       </main>
       {!bare && <Footer />}
       {!bare && <MobileNav />}
-      <CompareBar />
+      {!shorts && <CompareBar />}
       <LoginModal />
       <SignupModal />
       <ForgotPasswordModal />

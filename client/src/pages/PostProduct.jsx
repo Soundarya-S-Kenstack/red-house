@@ -3,6 +3,8 @@ import { Link, useNavigate } from "react-router-dom";
 import { CheckCircle2 } from "lucide-react";
 import Button from "../components/common/Button";
 import { CompactHeader, SubmitBar } from "../components/postproperty/CompactFormLayout";
+import CustomerContactField from "../components/postproperty/CustomerContactField";
+import { CUSTOMER_PHONE_INVALID, isMobile } from "../hooks/useAccountContact";
 import ProductFormFields from "../components/postproperty/ProductFormFields";
 import { emptyProductForm, productProblems, buildProductPayload } from "../lib/productForm";
 import { useUiStore } from "../store/useUiStore";
@@ -16,6 +18,7 @@ import { api, ApiError } from "../lib/api";
  */
 export default function PostProduct() {
   const [f, setF] = useState(emptyProductForm);
+  const [customerPhone, setCustomerPhone] = useState(""); // Super Admin only
   const [submitting, setSubmitting] = useState(false);
   const [published, setPublished] = useState(false);
   const [touched, setTouched] = useState(false);
@@ -27,11 +30,12 @@ export default function PostProduct() {
   // at the very bottom of a long single-page form.
   useScrollToTop(published);
 
-  const reset = () => { setF(emptyProductForm); setPublished(false); setTouched(false); };
+  const reset = () => { setF(emptyProductForm); setCustomerPhone(""); setPublished(false); setTouched(false); };
 
   const submit = async () => {
     setTouched(true);
     const errs = productProblems(f);
+    if (customerPhone && !isMobile(customerPhone)) errs.unshift(CUSTOMER_PHONE_INVALID);
     if (errs.length) {
       toast(errs[0], "danger");
       return;
@@ -39,7 +43,7 @@ export default function PostProduct() {
 
     setSubmitting(true);
     try {
-      await api.post("/products", buildProductPayload(f));
+      await api.post("/products", { ...buildProductPayload(f), ...(customerPhone && { contactPhone: customerPhone }) });
       // Drop the cached list so /products shows the new listing immediately
       // instead of only after a full page reload.
       invalidate("products");
@@ -86,6 +90,7 @@ export default function PostProduct() {
       />
 
       <div className="mx-auto max-w-2xl px-4 py-4 space-y-3.5">
+        <CustomerContactField value={customerPhone} onChange={setCustomerPhone} />
         <ProductFormFields f={f} setF={setF} showErr={touched} />
       </div>
 

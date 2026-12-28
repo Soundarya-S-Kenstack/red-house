@@ -10,7 +10,8 @@ import {
 } from "../../lib/serviceForm";
 import { adminApi } from "../../lib/adminApi";
 import { useUiStore } from "../../store/useUiStore";
-import { useAccountContact } from "../../hooks/useAccountContact";
+import CustomerContactField from "../postproperty/CustomerContactField";
+import { CUSTOMER_PHONE_INVALID, isMobile, listingPhone, useAccountContact } from "../../hooks/useAccountContact";
 
 /**
  * Super-admin product / service editor. Renders the exact same compact field
@@ -33,7 +34,8 @@ export default function ProductServiceForm({ kind, existing = null, onDone, onCa
     return isService ? seedServiceForm(existing) : seedProductForm(existing);
   });
   const [saving, setSaving] = useState(false);
-  // No contact fields: a new service is reached on the account's number.
+  const [customerPhone, setCustomerPhone] = useState(existing?.contactPhone || "");
+  // Used when no customer number is typed.
   useAccountContact(isService && !isEdit, ({ phone, email }) =>
     setF((s) => ({ ...s, contactPhone: s.contactPhone || phone, contactEmail: s.contactEmail || email })));
   const [touched, setTouched] = useState(false);
@@ -41,6 +43,7 @@ export default function ProductServiceForm({ kind, existing = null, onDone, onCa
   const submit = async () => {
     setTouched(true);
     const errs = isService ? serviceProblems(f) : productProblems(f);
+    if (customerPhone && !isMobile(customerPhone)) errs.unshift(CUSTOMER_PHONE_INVALID);
     if (errs.length) {
       toast(errs[0], "danger");
       return;
@@ -48,7 +51,9 @@ export default function ProductServiceForm({ kind, existing = null, onDone, onCa
 
     setSaving(true);
     try {
-      const payload = isService ? buildServicePayload(f) : buildProductPayload(f);
+      const payload = isService
+        ? { ...buildServicePayload(f), contactPhone: listingPhone({ ...f, customerPhone }, existing) || undefined }
+        : { ...buildProductPayload(f), contactPhone: customerPhone || null };
       if (isEdit) await adminApi.updateListing(kind, existing.id, payload);
       else await adminApi.createListing(kind, payload);
       toast(`${isService ? "Service" : "Product"} ${isEdit ? "updated" : "created"}`, "success");
@@ -62,6 +67,7 @@ export default function ProductServiceForm({ kind, existing = null, onDone, onCa
 
   return (
     <div className="space-y-3.5">
+      <CustomerContactField value={customerPhone} onChange={setCustomerPhone} />
       {isService
         ? <ServiceFormFields f={f} setF={setF} showErr={touched} />
         : <ProductFormFields f={f} setF={setF} showErr={touched} />}

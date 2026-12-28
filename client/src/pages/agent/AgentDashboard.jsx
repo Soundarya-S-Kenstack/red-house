@@ -8,7 +8,7 @@ import {
 import { api } from "../../lib/api";
 import { cn } from "../../lib/cn";
 import AgentProfileQr from "../../components/agent/AgentProfileQr";
-import { formatINR } from "../../lib/format";
+import { formatINR, listingPriceText, pricedByUnit } from "../../lib/format";
 
 /* ---------- KPI card ---------- */
 const KPI_TONES = {
@@ -409,7 +409,7 @@ function RecentListingRow({ listing }) {
         </div>
         <div className="flex items-center gap-2 mt-1">
           <span className="text-[13px] font-extrabold text-blue-600">
-            {listing.priceMin ? formatINR(listing.priceMin) : listing.price ? formatINR(listing.price) : "—"}
+            {pricedByUnit(listing) ? listingPriceText(listing) : listing.priceMin ? formatINR(listing.priceMin) : listing.price ? formatINR(listing.price) : "—"}
           </span>
           <span className={cn("text-[10px] font-bold px-1.5 py-0.5 rounded-full capitalize", STATUS_TONE[status] || STATUS_TONE.active)}>
             {status}

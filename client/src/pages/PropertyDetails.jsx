@@ -10,12 +10,13 @@ import PropertyGallery from "../components/property/PropertyGallery";
 import PropertyCard from "../components/property/PropertyCard";
 import EnquiryModal from "../components/property/EnquiryModal";
 import EmptyState from "../components/common/EmptyState";
+import EmiCalculator from "../components/common/EmiCalculator";
 import ListingPartnerCard from "../components/agent/ListingPartnerCard";
 import PlotMap from "../components/project/PlotMap";
 import { useProperty, useSimilar, useAgent } from "../hooks/useProperties";
 import { useAuth } from "../hooks/useAuth";
 import { api } from "../lib/api";
-import { formatArea, formatCentPrice, formatDimensions, formatINR, formatListingPrice, formatPossession, formatPropertyAge, formatUnitPrice, listingContactLinks } from "../lib/format";
+import { formatArea, formatDimensions, formatINR, emiLoanAmount, formatListingPrice, formatPossession, formatPropertyAge, formatUnitPrice, listingContactLinks } from "../lib/format";
 import ListingPurposeTag from "../components/property/ListingPurposeTag";
 import { BilingualField, BilingualJoin, BilingualText } from "../components/common/Bilingual";
 import { usePropertyFacing, useAreaUnits } from "../hooks/useMasterData";
@@ -180,8 +181,6 @@ export default function PropertyDetails() {
   }, [p]);
 
   const displayPrice = useMemo(() => formatListingPrice(p), [p]);
-  // A project priced per sq.ft / acre / ground, restated per cent.
-  const centPrice = isProject ? formatCentPrice(p) : null;
   const contactLinks = useMemo(() => (p ? listingContactLinks(p, agent?.phone) : null), [p, agent?.phone]);
   // The share text, details image and photos are prepared up front so the
   // Share button can share straight from the click (see useShareBundle).
@@ -218,6 +217,7 @@ export default function PropertyDetails() {
     );
   }
 
+  const emiAmount = emiLoanAmount(p);
   const isFav = fav.has(p.id);
   const isCmp = cmp.has(p.id);
   return (
@@ -338,7 +338,6 @@ export default function PropertyDetails() {
                 {isProject && p.unitPrice && displayPrice.label !== "Unit price" && (
                   <div className="mt-1 text-sm font-semibold text-ink-secondary">Unit price: {formatUnitPrice(p)}</div>
                 )}
-                {centPrice && <div className="mt-1 text-sm font-semibold text-brand">≈ {centPrice}</div>}
               </div>
 
             </div>
@@ -360,7 +359,6 @@ export default function PropertyDetails() {
                 <Fact label="Developer" value={p.builder} icon={<Building2 className="h-3.5 w-3.5" />} />
                 <Fact label="Sizes" value={formatArea(p.areaMin, p.areaMax, p.areaUnit)} />
                 <Fact label="Unit Price" value={formatUnitPrice(p)} icon={<Wallet className="h-3.5 w-3.5" />} />
-                <Fact label="Price / Cent" value={centPrice} />
                 <Fact label="Price / sqft" value={p.pricePerSqft ? formatINR(p.pricePerSqft) : null} />
                 <Fact label="Total Land Area" value={p.totalLandArea ? `${p.totalLandArea} ${p.areaUnit || "sqft"}` : null} />
                 <Fact label="Total Units" value={p.totalUnits ?? null} icon={<Package className="h-3.5 w-3.5" />} />
@@ -606,6 +604,13 @@ export default function PropertyDetails() {
             </section>
           )}
 
+          {emiAmount !== null && (
+            <section className="card p-4 sm:p-5">
+              <h2 className="mb-4 text-lg font-bold text-ink">EMI / Home Loan Calculator</h2>
+              <EmiCalculator key={p.id} amount={emiAmount} />
+            </section>
+          )}
+
           {!isProject && similar.length > 0 && (
             <section>
               <h2 className="text-lg font-bold text-ink mb-3">Similar properties in {p.city}</h2>
@@ -652,7 +657,6 @@ export default function PropertyDetails() {
             {isProject && p.unitPrice && displayPrice.label !== "Unit price" && (
               <div className="mt-1 text-xs font-semibold text-ink-secondary">Unit price: {formatUnitPrice(p)}</div>
             )}
-            {centPrice && <div className="mt-1 text-xs font-semibold text-brand">≈ {centPrice}</div>}
 
             {/* Call opens the dialer and WhatsApp opens the chat directly.
                 The enquiry form is only a fallback for a listing with no

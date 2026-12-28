@@ -20,3 +20,11 @@ export function writePersisted(key, value) {
     // Quota exceeded or storage blocked: the in-memory copy still works.
   }
 }
+
+export function removePersisted(key) {
+  try {
+    localStorage.removeItem(PREFIX + key);
+  } catch {
+    // Storage blocked: nothing was kept either.
+  }
+}

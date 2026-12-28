@@ -1,26 +1,27 @@
-import { Link, useParams } from "react-router-dom";
-import { Mail, MapPin, MessageCircle, Phone, QrCode, Search, SlidersHorizontal, Star, X} from "lucide-react";
+import { Link, useParams, useSearchParams } from "react-router-dom";
+import { Clapperboard, Eye, LayoutGrid, MessageCircle, Phone, QrCode, Search, X } from "lucide-react";
 import Container from "../components/common/Container";
 import Button from "../components/common/Button";
 import EmptyState from "../components/common/EmptyState";
 import ErrorState from "../components/common/ErrorState";
 import Skeleton from "../components/common/Skeleton";
-import Avatar from "../components/common/Avatar";
+import PartnerProfileHeader from "../components/agent/PartnerProfileHeader";
+import ShortTile, { SHORT_GRID } from "../components/shorts/ShortTile";
 import PropertyCard from "../components/property/PropertyCard";
 import ProductCard from "../components/property/ProductCard";
 import ServiceCard from "../components/property/ServiceCard";
-import { useAgent, useAllProjects, useAllProperties, useCatalogStatus } from "../hooks/useProperties";
+import { useAgentStatus, useAllProjects, useAllProperties } from "../hooks/useProperties";
 import { useAllProducts, useAllServices } from "../hooks/useListings";
 import Modal from "../components/common/Modal";
 import Dropdown from "../components/common/Dropdown";
 import { ProfileQrPanel } from "../components/agent/AgentProfileQr";
 import { agentProfileUrl } from "../lib/agentProfile";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "../lib/api";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
 import { applyFilters, applySort } from "../lib/filter";
 import { cn } from "../lib/cn";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 
 const ownedBy = (rows, agentId) => rows.filter((r) => String(r.agentId) === String(agentId));
 
@@ -163,8 +164,54 @@ function AdvertisementSlideshow({ ad }) {
   );
 }
 
+/** The partner's public shorts, newest first, with their totals. */
+function usePartnerShorts(agentId) {
+  const [state, setState] = useState({ status: "loading", items: [], totals: null, next: null });
+  const load = useCallback((cursor) => api.get("/shorts", { agent: agentId, cursor })
+    .then((d) => setState((s) => ({
+      status: "ready",
+      items: cursor ? [...s.items, ...d.items] : d.items,
+      totals: d.totals || s.totals,
+      next: d.nextCursor,
+    })))
+    .catch(() => setState((s) => (cursor ? s : { ...s, status: "error" }))), [agentId]);
+  useEffect(() => { load(); }, [load]);
+  return { ...state, load };
+}
+
+function PartnerShorts({ shorts }) {
+  if (shorts.status === "error") return <ErrorState title="Couldn't load shorts" onRetry={() => shorts.load()} compact />;
+  if (shorts.status === "ready" && !shorts.items.length) {
+    return <EmptyState title="No shorts yet" description="This channel partner hasn't posted any videos." icon={<Clapperboard />} />;
+  }
+  return (
+    <div className="mt-6">
+      <ul className={SHORT_GRID}>
+        {shorts.status === "loading"
+          ? [0, 1, 2].map((i) => <li key={i} className="skeleton aspect-[9/16] rounded-2xl" />)
+          : shorts.items.map((s) => <ShortTile key={s.id} short={s} />)}
+      </ul>
+      {shorts.next && <Button variant="outline" className="mx-auto mt-6 flex" onClick={() => shorts.load(shorts.next)}>Load more</Button>}
+    </div>
+  );
+}
+
+const TABS = [
+  { value: "listings", label: "Listings", icon: LayoutGrid },
+  { value: "shorts", label: "Shorts", icon: Clapperboard },
+];
+
+// Remounted per partner, so one partner's shorts and filters never show on another's profile.
 export default function AgentDetails() {
   const { id } = useParams();
+  return <AgentProfile key={id} id={id} />;
+}
+
+function AgentProfile({ id }) {
+  const shorts = usePartnerShorts(id);
+  // Kept in the address, so Back from a video returns to the Shorts tab.
+  const [params, setParams] = useSearchParams();
+  const tab = params.get("tab") === "shorts" ? "shorts" : "listings";
   const [advertisements, setAdvertisements] = useState([]);
 
 
@@ -228,13 +275,12 @@ useEffect(() => {
 }, [id]);
 
 
-  const agent = useAgent(id);
+  const { agent, error, retry } = useAgentStatus(id);
   useDocumentTitle(agent === null ? "Channel Partner Not Found" : agent?.name);
   const props = useAllProperties();
   const projects = useAllProjects();
   const products = useAllProducts();
   const services = useAllServices();
-  const { error, retry } = useCatalogStatus("agents");
   const allListings = useMemo(() => ownedBy(props, id), [props, id]);
   const allProjects = useMemo(() => ownedBy(projects, id), [projects, id]);
   const allProducts = useMemo(() => ownedBy(products, id), [products, id]);
@@ -244,6 +290,7 @@ useEffect(() => {
   // partner has posted. Location options come from their own listings, so a
   // choice never leads to an empty page.
   const [f, setF] = useState(EMPTY_FILTERS);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const setFilter = (patch) => setF((s) => ({ ...s, ...patch }));
   const filtersActive = Boolean(f.kind || f.type || f.q || f.district || f.city);
 
@@ -339,43 +386,54 @@ useEffect(() => {
 
   if (!agent) return <Container className="py-16"><EmptyState title="Channel Partner not found" description="This channel partner profile may have been removed." action={<Link to="/agents" className="btn-primary btn-md">All channel partners</Link>} /></Container>;
   return (
-    <Container className="py-8">
-      <div className="card p-6 flex flex-col md:flex-row items-center gap-6">
-        <Avatar src={agent.avatar} alt={agent.name} className="w-28 h-28 ring-4 ring-brand-light" />
-        <div className="flex-1 text-center md:text-left">
-          <div className="flex items-center justify-center md:justify-start gap-2">
-            <h1 className="text-2xl font-bold">{agent.name}</h1>
-            <button onClick={share} className="p-1.5 rounded-full hover:bg-[#25D366]/10 text-[#128C4A]" aria-label="Share profile on WhatsApp"><MessageCircle className="w-4 h-4" /></button>
-          </div>
-          <div className="mt-2 flex flex-wrap items-center justify-center md:justify-start gap-3 text-sm">
-            <span className="inline-flex items-center gap-1 text-brand-accent"><Star className="w-4 h-4 fill-brand-accent" /> {agent.rating}</span>
-            <span className="inline-flex items-center gap-1 text-ink-secondary"><MapPin className="w-4 h-4" /> {[...new Set([agent.city, agent.district].filter(Boolean))].join(", ") || "Tamil Nadu"}</span>
-            <span className="text-ink-secondary">{agent.listings} listings · {agent.specialization}</span>
-          </div>
-          <p className="mt-3 text-sm text-ink-secondary">{agent.bio}</p>
+    // -mb/pb: carries the soft background through the footer's top margin.
+    <div className="-mb-16 min-h-[70vh] bg-slate-50 pb-16">
+    <Container className="py-6 sm:py-8">
+      <PartnerProfileHeader
+        name={agent.name} avatar={agent.avatar} verified={agent.verified}
+        stats={[["Listings", everything.length, LayoutGrid], ["Shorts", shorts.totals?.shorts, Clapperboard], ["Shorts views", shorts.totals?.views, Eye]]}
+        specialization={[agent.specialization, agent.rating > 0 && `★ ${agent.rating}`].filter(Boolean).join(" · ")}
+        bio={agent.bio}
+        place={[...new Set([agent.city, agent.district].filter(Boolean))].join(", ") || "Tamil Nadu"}
+      >
+        {agent.phone && <a href={`tel:${agent.phone}`} className="btn-primary btn-sm w-full sm:w-auto"><Phone className="h-4 w-4" />{agent.phone}</a>}
+        {/* Share and QR always side by side. */}
+        <div className="flex w-full gap-2 sm:w-auto">
+        <Button
+          variant="outline" size="sm" aria-label="Share on WhatsApp"
+          className="flex-1 whitespace-nowrap border-[#25D366] text-[#128C4A] hover:bg-[#25D366] hover:text-white sm:flex-none"
+          leftIcon={<MessageCircle className="h-4 w-4" />} onClick={share}
+        >
+          WhatsApp Share
+        </Button>
+        <Button variant="outline" size="sm" className="flex-1 whitespace-nowrap sm:flex-none" leftIcon={<QrCode className="h-4 w-4" />} onClick={() => setQrOpen(true)}>QR Code</Button>
         </div>
-        <div className="flex flex-col gap-2 w-full md:w-auto">
-          <a href={`tel:${agent.phone}`} className="btn-primary btn-md"><Phone className="w-4 h-4" /> {agent.phone}</a>
-          <a href={`mailto:${agent.email}`} className="btn-outline btn-md"><Mail className="w-4 h-4" /> Email</a>
-          <Button
-            variant="outline"
-            className="border-[#25D366] text-[#128C4A] hover:bg-[#25D366] hover:text-white"
-            leftIcon={<MessageCircle className="w-4 h-4" />}
-            onClick={share}
+      </PartnerProfileHeader>
+
+      <div role="group" aria-label="Show" className="mt-6 flex w-full gap-1 rounded-xl border border-line bg-white p-1 sm:w-fit">
+        {TABS.map(({ value, label, icon: Icon }) => (
+          <button
+            key={value} type="button" aria-pressed={tab === value}
+            onClick={() => setParams(value === "shorts" ? { tab: value } : {}, { replace: true, preventScrollReset: true })}
+            className={cn(
+              "flex flex-1 items-center justify-center gap-2 rounded-lg px-6 py-2.5 text-sm font-semibold transition-colors sm:flex-none",
+              tab === value ? "bg-brand text-white" : "text-ink-secondary hover:bg-surface-muted hover:text-ink"
+            )}
           >
-            Share on WhatsApp
-          </Button>
-          <Button variant="outline" leftIcon={<QrCode className="w-4 h-4" />} onClick={() => setQrOpen(true)}>QR Code</Button>
-        </div>
+            <Icon className="h-4 w-4" />{label}
+          </button>
+        ))}
       </div>
       <Modal open={qrOpen} onClose={() => setQrOpen(false)} title="Profile QR Code" size="sm">
         <p className="text-sm text-ink-secondary mb-4 text-center">Scan to open {agent.name}&apos;s Red House profile.</p>
         <ProfileQrPanel agent={agent} showLinkActions={false} />
       </Modal>
-     
+
+      {tab === "shorts" ? <PartnerShorts shorts={shorts} /> : (
+      <>
 {/* CHANNEL PARTNER ADVERTISEMENTS */}
 {advertisements.length > 0 && (
-  <section className="mt-8 w-full">
+  <section className="mt-4 w-full">
     <h2 className="text-xl font-bold mb-4">
       Advertisements
     </h2>
@@ -407,19 +465,42 @@ useEffect(() => {
 
       {/* FILTERS */}
       {everything.length > 0 && (
-        <div className="card p-4 mt-8 space-y-3">
-          <div className="flex items-center gap-2 text-sm font-bold text-ink">
-            <SlidersHorizontal className="w-4 h-4 text-brand" /> Filter listings
+        <div className="card p-4 mt-4 space-y-3">
+          {/* One line until the search is tapped; the filters open below it. */}
+          <div className="flex items-center gap-2">
+            <label className="relative block min-w-0 flex-1">
+              <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted" />
+              <input
+                value={f.q}
+                onFocus={() => setFiltersOpen(true)}
+                onChange={(e) => setFilter({ q: e.target.value })}
+                placeholder="Search listings..."
+                aria-label="Search listings"
+                className="w-full h-10 pl-9 rounded-lg border-line text-sm focus:border-brand focus:ring-brand-light"
+              />
+            </label>
             {filtersActive && (
               <button
                 type="button"
                 onClick={() => setF(EMPTY_FILTERS)}
-                className="ml-auto inline-flex items-center gap-1 text-xs font-semibold text-ink-secondary hover:text-danger"
+                className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-ink-secondary hover:text-danger"
               >
                 <X className="w-3.5 h-3.5" /> Clear
               </button>
             )}
+            <button
+              type="button"
+              onClick={() => setFiltersOpen((v) => !v)}
+              aria-expanded={filtersOpen}
+              aria-controls="profile-filters"
+              aria-label={filtersOpen ? "Hide filters" : "Show filters"}
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-line text-ink-secondary transition hover:border-brand/40 hover:text-brand"
+            >
+              <ChevronDown className={cn("h-4 w-4 transition-transform", filtersOpen && "rotate-180")} />
+            </button>
           </div>
+          {filtersOpen && (
+          <div id="profile-filters" className="space-y-3">
           {kindChips.length > 1 && (
             <div className="flex gap-2 overflow-x-auto no-scrollbar -mx-1 px-1 pb-0.5">
               {[{ value: "", label: "All" }, ...kindChips].map((k) => (
@@ -442,23 +523,13 @@ useEffect(() => {
               ))}
             </div>
           )}
-          <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
-            <label className="relative block">
-              <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted" />
-              <input
-                value={f.q}
-                onChange={(e) => setFilter({ q: e.target.value })}
-                placeholder="Search title or locality..."
-                className="w-full h-10 pl-9 rounded-lg border-line text-sm focus:border-brand focus:ring-brand-light"
-              />
-            </label>
+          <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
             {typeOptions.length > 0 && (
               <Dropdown
                 value={f.type}
                 onChange={(e) => setFilter({ type: e.target.value })}
                 aria-label="Property type"
                 options={[{ value: "", label: "All property types" }, ...typeOptions]}
-                className="sm:!w-44"
               />
             )}
             <Dropdown
@@ -466,23 +537,22 @@ useEffect(() => {
               onChange={(e) => setFilter({ district: e.target.value, city: "" })}
               aria-label="District"
               options={[{ value: "", label: "All districts" }, ...districtOptions]}
-              className="sm:!w-44"
             />
             <Dropdown
               value={f.city}
               onChange={(e) => setFilter({ city: e.target.value })}
               aria-label="City"
               options={[{ value: "", label: "All cities" }, ...cityOptions]}
-              className="sm:!w-44"
             />
             <Dropdown
               value={f.sort}
               onChange={(e) => setFilter({ sort: e.target.value })}
               aria-label="Sort"
               options={SORTS}
-              className="sm:!w-44"
             />
           </div>
+          </div>
+          )}
           {filtersActive && (
             <div className="text-xs text-ink-muted">Showing {shownCount} of {everything.length}</div>
           )}
@@ -529,6 +599,9 @@ useEffect(() => {
           </div>
         </>
       )}
+      </>
+      )}
     </Container>
+    </div>
   );
 }

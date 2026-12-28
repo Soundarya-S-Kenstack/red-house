@@ -73,6 +73,10 @@ export const adminApi = {
   testWhatsapp: (phone) => api.post("/admin/whatsapp-config/test", { phone }),
   saveWhatsappRecipients: (phones) => api.put("/admin/whatsapp-recipients", { phones }),
 
+  // Channel Partner Directory password
+  directoryPassword: () => api.get("/admin/directory-password"),
+  saveDirectoryPassword: (password) => api.put("/admin/directory-password", { password }),
+
   // Master data reads (public endpoints reused to populate management lists)
   districts: () => api.get("/master/districts"),
   adminDistricts: () => api.get("/admin/master/districts"),

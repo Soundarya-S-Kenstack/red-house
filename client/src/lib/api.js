@@ -132,7 +132,7 @@ function bumpMasterVersion() {
   versionListeners.forEach((fn) => fn(masterVersion));
 }
 
-async function request(path, { method = "GET", body, auth = true, query, _retried = false } = {}) {
+async function request(path, { method = "GET", body, auth = true, query, headers: extraHeaders, keepalive = false, _retried = false } = {}) {
   const url = new URL(`${BASE_URL}${path}`);
   if (method === "GET" && masterVersion && MASTER_READ.test(path)) {
     url.searchParams.set("_v", masterVersion);
@@ -144,7 +144,7 @@ async function request(path, { method = "GET", body, auth = true, query, _retrie
     });
   }
 
-  const headers = { };
+  const headers = { ...extraHeaders };
   if (body !== undefined) headers["Content-Type"] = "application/json";
   if (auth) {
     const token = getAccessToken();
@@ -157,6 +157,7 @@ async function request(path, { method = "GET", body, auth = true, query, _retrie
       method,
       headers,
       credentials: "include",
+      keepalive, // lets the request finish after the page is closed
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
   } catch {
@@ -169,7 +170,7 @@ async function request(path, { method = "GET", body, auth = true, query, _retrie
   if (res.status === 401 && auth && !_retried) {
     const newToken = await refreshAccessToken();
     if (newToken) {
-      return request(path, { method, body, auth, query, _retried: true });
+      return request(path, { method, body, auth, query, headers: extraHeaders, keepalive, _retried: true });
     }
     // Refresh failed — the session is genuinely over. Only signal expiry if we
     // actually had a token, so a 401 on an anonymous call isn't reported as
@@ -189,8 +190,61 @@ async function request(path, { method = "GET", body, auth = true, query, _retrie
   return json.data;
 }
 
+/** POSTs a form, reporting progress. Resolves for any HTTP status. */
+function sendForm(url, form, { onProgress, signal, token, withCredentials = false }) {
+  return new Promise((resolve, reject) => {
+    signal?.throwIfAborted();
+    const xhr = new XMLHttpRequest();
+    const abort = () => xhr.abort();
+    signal?.addEventListener("abort", abort, { once: true });
+    xhr.open("POST", url);
+    xhr.withCredentials = withCredentials;
+    if (token) xhr.setRequestHeader("Authorization", `Bearer ${token}`);
+    xhr.upload.onprogress = (e) => e.lengthComputable && onProgress?.(e.loaded / e.total);
+    xhr.onload = () => resolve({ status: xhr.status, text: xhr.responseText });
+    xhr.onerror = () => reject(new ApiError("Can't reach the server. Check your connection.", 0, null));
+    xhr.onabort = () => reject(signal?.reason ?? new DOMException("Upload cancelled", "AbortError"));
+    xhr.onloadend = () => signal?.removeEventListener("abort", abort);
+    xhr.send(form);
+  });
+}
+
+/** Uploads straight to file storage with a form the API signed, without our sign-in token. */
+async function uploadToStorage({ url, fields }, file, options) {
+  const form = new FormData();
+  Object.entries(fields).forEach(([name, value]) => form.append(name, value));
+  form.append("file", file); // S3 ignores anything after the file
+  const { status, text } = await sendForm(url, form, options);
+  if (status >= 300) {
+    console.warn("Storage refused the upload", status, text);
+    throw new ApiError("The upload failed. Please try again.", status, null);
+  }
+}
+
+/**
+ * Upload with progress, which fetch() can't report. Retries once on an expired
+ * token: compressing a video first can outlast one.
+ */
+async function uploadWithProgress(path, file, fieldName, { onProgress, signal }, retried = false) {
+  const form = new FormData();
+  form.append(fieldName, file);
+  const { status, text } = await sendForm(`${BASE_URL}${path}`, form, { onProgress, signal, token: getAccessToken(), withCredentials: true });
+  if (status === 401 && !retried) {
+    if (await refreshAccessToken()) return uploadWithProgress(path, file, fieldName, { onProgress, signal }, true);
+    onUnauthorized({ expired: Boolean(getAccessToken()) });
+  }
+  let json = null;
+  try { json = JSON.parse(text); } catch { /* not JSON: reported by status below */ }
+  if (status >= 400 || !json?.success) {
+    throw new ApiError(json?.message || `Upload failed (${status})`, status, json?.errors);
+  }
+  return json.data;
+}
+
 export const api = {
-  get: (path, query) => request(path, { method: "GET", query }),
+  uploadWithProgress,
+  uploadToStorage,
+  get: (path, query, opts = {}) => request(path, { method: "GET", query, ...opts }),
   post: (path, body, opts = {}) => request(path, { method: "POST", body, ...opts }),
   put: (path, body, opts = {}) => request(path, { method: "PUT", body, ...opts }),
   // `body` is optional — most deletes need none, but confirmation flows (e.g.

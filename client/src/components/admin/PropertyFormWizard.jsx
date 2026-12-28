@@ -5,6 +5,8 @@ import Select from "../common/Select";
 import Chip from "../common/Chip";
 import LocationSelects from "../postproperty/LocationSelects";
 import AmenitiesPicker from "../postproperty/AmenitiesPicker";
+import CustomerContactField from "../postproperty/CustomerContactField";
+import { ACCOUNT_PHONE_MISSING_ADMIN, CUSTOMER_PHONE_INVALID, isMobile, listingPhone } from "../../hooks/useAccountContact";
 import ImageUploader from "../postproperty/ImageUploader";
 import MapPinPicker from "../common/MapPinPicker";
 import NearbyAreasEditor from "../postproperty/NearbyAreasEditor";
@@ -61,7 +63,7 @@ const emptyForm = {
   possessionStatus: "", propertyAge: "",
   amenities: [], images: [], videoUrl: "", title: "",
   // Seller contact — saved as the listing's contact_name / contact_phone.
-  contactName: "", contactPhone: "",
+  contactName: "", contactPhone: "", customerPhone: "",
   // moderation (applied post-save, not part of the listing payload)
   modStatus: "", modFeatured: false,
 };
@@ -114,6 +116,7 @@ function seedFromExisting(row) {
     title: row.title || "",
     contactName: row.contactName || "",
     contactPhone: row.contactPhone || "",
+    customerPhone: row.contactPhone || "",
     modStatus: row.status || "",
     modFeatured: !!row.featured,
   };
@@ -159,7 +162,7 @@ export default function PropertyFormWizard({ existing = null, intent = "sell", o
       .catch(() => setSubcategories([]));
   }, [resolvedTypeId]);
 
-  // Seller contact: there is no form for it — it is taken from an account.
+  // Fallback contact for when no customer number is typed.
   // A new listing takes the signed-in account (partner profile first, then
   // the user record); an older listing being edited that never stored a
   // contact takes the account that posted it. A saved contact is kept.
@@ -219,6 +222,7 @@ export default function PropertyFormWizard({ existing = null, intent = "sell", o
     const errors = [];
     switch (step) {
       case 0:
+        if (f.customerPhone && !isMobile(f.customerPhone)) errors.push(CUSTOMER_PHONE_INVALID);
         if (!f.type) errors.push("Select a property type");
         if (!f.district) errors.push("Select district");
         if (!f.city) errors.push("Select city");
@@ -235,11 +239,8 @@ export default function PropertyFormWizard({ existing = null, intent = "sell", o
         if (f.images.length > MAX_PHOTOS) errors.push(`Maximum ${MAX_PHOTOS} photos allowed`);
         break;
       case 3:
-        // The contact comes from the account (no form for it). Required on
-        // create; an older listing being edited may not have one.
-        if (!isEdit && !/^[6-9]\d{9}$/.test(f.contactPhone)) {
-          errors.push("Your account has no mobile number. Add one in Admin → Settings, then publish.");
-        }
+        // Required on create; an older listing being edited may not have one.
+        if (!isEdit && !isMobile(listingPhone(f, existing))) errors.push(ACCOUNT_PHONE_MISSING_ADMIN);
         break;
     }
     return errors;
@@ -296,7 +297,7 @@ export default function PropertyFormWizard({ existing = null, intent = "sell", o
         images: f.images,
         videoUrl: f.videoUrl || undefined,
         contactName: f.contactName.trim() || undefined,
-        contactPhone: f.contactPhone || undefined,
+        contactPhone: listingPhone(f, existing) || undefined,
       };
 
       const saved = isEdit
@@ -338,6 +339,7 @@ export default function PropertyFormWizard({ existing = null, intent = "sell", o
       <div className="p-1 sm:p-6 space-y-6 sm:space-y-8">
         {step === 0 && (
           <div className="space-y-8">
+            <CustomerContactField value={f.customerPhone} onChange={(v) => set("customerPhone", v)} />
             <FormBlock icon={Building2} title="Classification & Property Type">
               <div className="space-y-4">
                 <div>

@@ -3,7 +3,7 @@ import { Eye, MessageSquare, TrendingUp, Percent, Clock, IndianRupee } from "luc
 import { api } from "../../lib/api";
 import { PageHeader, StatCard, SectionHeader } from "../../components/admin/ui";
 import { AreaChart, Donut } from "../../components/admin/Charts";
-import { formatINR } from "../../lib/format";
+import { formatINR, listingPriceText, pricedByUnit } from "../../lib/format";
 
 /**
  * Agent Analytics — richer view of performance across the last 30/90 days.
@@ -164,7 +164,7 @@ export default function AgentReport() {
                   </div>
                   <div className="text-right shrink-0">
                     <div className="text-sm font-bold tabular-nums">{r.viewsCount || 0} <span className="text-[11px] font-medium text-ink-muted">views</span></div>
-                    {r.priceMin && <div className="text-xs text-ink-muted">{formatINR(r.priceMin)}</div>}
+                    {(pricedByUnit(r) || r.priceMin) && <div className="text-xs text-ink-muted">{pricedByUnit(r) ? listingPriceText(r) : formatINR(r.priceMin)}</div>}
                   </div>
                 </div>
                 <div className="mt-2 h-1.5 rounded-full bg-slate-100 overflow-hidden">
