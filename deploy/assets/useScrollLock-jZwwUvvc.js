@@ -1,1 +1,0 @@
-import{n as e,s as t}from"./jsx-runtime-D8nDyRPw.js";var n=t(e(),1);function r(e){(0,n.useEffect)(()=>{if(!e)return;let t=document.body.style.overflow;return document.body.style.overflow=`hidden`,()=>{document.body.style.overflow=t}},[e])}export{r as t};

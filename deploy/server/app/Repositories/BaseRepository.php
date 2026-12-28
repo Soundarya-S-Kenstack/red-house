@@ -11,6 +11,27 @@ abstract class BaseRepository
     protected string $primaryKey = 'id';
     protected bool $softDeletes = false;
 
+    /** @var array<string,bool> */
+    private static array $columnCache = [];
+
+    /**
+     * Whether this table has a column yet — lets a write skip a column a
+     * not-yet-migrated DB lacks instead of 500ing the whole post.
+     */
+    public function hasColumn(string $column): bool
+    {
+        $key = $this->table . '.' . $column;
+        if (!array_key_exists($key, self::$columnCache)) {
+            $stmt = $this->db()->prepare(
+                'SELECT COUNT(*) FROM information_schema.COLUMNS
+                  WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = :t AND COLUMN_NAME = :c'
+            );
+            $stmt->execute(['t' => $this->table, 'c' => $column]);
+            self::$columnCache[$key] = (int) $stmt->fetchColumn() > 0;
+        }
+        return self::$columnCache[$key];
+    }
+
     protected function db(): PDO
     {
         return Database::connection();

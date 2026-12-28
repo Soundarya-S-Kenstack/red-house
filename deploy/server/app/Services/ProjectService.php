@@ -12,6 +12,7 @@ use App\Repositories\MasterLocationRepository;
 use App\Repositories\PlotRepository;
 use App\Repositories\ProjectRepository;
 use App\Repositories\PublicIdRepository;
+use App\Repositories\SocialPostRepository;
 
 class ProjectService
 {
@@ -300,6 +301,7 @@ class ProjectService
             $this->projects->clearImages($projectId);
             $this->projects->attachImages($projectId, $data['images']);
         }
+        SocialPostRepository::syncListing('project', $projectId);
 
         return $this->mapRow($this->projects->findBySlugWithRelations($existing['slug']));
     }

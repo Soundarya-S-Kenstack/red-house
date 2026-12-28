@@ -1,0 +1,1 @@
+import{t as e}from"./jsx-runtime-CaR_m4Xc.js";import{t}from"./EmiCalculator-BugIOCtI.js";var n=e();function r(){return(0,n.jsxs)(`div`,{className:`space-y-5`,children:[(0,n.jsx)(`h1`,{className:`text-2xl font-extrabold text-ink`,children:`EMI Calculator`}),(0,n.jsx)(t,{amount:5e6})]})}export{r as default};

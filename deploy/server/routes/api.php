@@ -28,6 +28,7 @@ use App\Controllers\SavedSearchController;
 use App\Controllers\SearchLeadController;
 use App\Controllers\ServiceController;
 use App\Controllers\ShareController;
+use App\Controllers\ShortsController;
 use App\Controllers\UploadController;
 use App\Controllers\WishlistController;
 use App\Middleware\AuthMiddleware;
@@ -63,7 +64,8 @@ $router->post('/api/otp/verify', [$otpCtrl, 'verify']);
 
 // ---- Agents --------------------------------------------------------------
 $agentCtrl = new AgentController();
-$router->get('/api/agents',           [$agentCtrl, 'index']);
+$router->get('/api/agents',           [$agentCtrl, 'index'], [$authOpt]);
+$router->post('/api/agents/directory/unlock', [$agentCtrl, 'unlockDirectory']);
 // Registration upgrades the *current* user to channel partner, so it needs a
 // logged-in caller: without $auth, $request->userId is null and the agents
 // insert fails the fk_agents_user foreign key.
@@ -226,6 +228,9 @@ $router->post('/api/uploads/project-image',  [$upCtrl, 'projectImage'],  [$auth]
 $router->post('/api/uploads/product-image',  [$upCtrl, 'productImage'],  [$auth]);
 $router->post('/api/uploads/service-image',  [$upCtrl, 'serviceImage'],  [$auth]);
 $router->post('/api/uploads/property-video', [$upCtrl, 'propertyVideo'], [$auth]);
+$router->post('/api/uploads/short-form',      [$upCtrl, 'shortForm'],      [$auth, $agentOrUp]);
+$router->post('/api/uploads/short-video',     [$upCtrl, 'shortVideo'],     [$auth, $agentOrUp]);
+$router->post('/api/uploads/short-thumbnail', [$upCtrl, 'shortThumbnail'], [$auth, $agentOrUp]);
 $router->post('/api/uploads/hero-image',     [$upCtrl, 'heroImage'],     [$auth, $adminOnly]);
 
 $router->post(
@@ -277,6 +282,38 @@ $router->put('/api/admin/advertisements/{id}',    [$adCtrl, 'update'],     [$aut
 $router->delete('/api/admin/advertisements/{id}', [$adCtrl, 'destroy'],   [$auth, $adminOnly]);
 
 
+// ---- Shorts (public feed + partner posting + admin moderation) -------------
+// Fixed paths come before /{publicId}: the first match wins.
+$shortsCtrl = new ShortsController();
+// Guests may watch, but a stale token must 401 so the client refreshes it;
+// $authOpt would quietly treat that person as a guest and lose their likes.
+$authIfSent = fn ($request) => $request->bearerToken() ? $auth($request) : null;
+$router->get('/api/shorts',                             [$shortsCtrl, 'index'],         [$authIfSent]);
+$router->get('/api/shorts/saved',                       [$shortsCtrl, 'saved'],         [$auth]);
+$router->post('/api/shorts/views',                      [$shortsCtrl, 'views'],         [$authIfSent]);
+$router->delete('/api/shorts/comments/{commentId}',     [$shortsCtrl, 'removeComment'], [$auth]);
+$router->get('/api/shorts/{publicId}',                  [$shortsCtrl, 'show'],          [$authIfSent]);
+// Signed in only: guests see the number of likes, not people's names.
+$router->get('/api/shorts/{publicId}/likes',            [$shortsCtrl, 'likers'],        [$auth]);
+$router->post('/api/shorts/{publicId}/like',            [$shortsCtrl, 'like'],          [$auth]);
+$router->delete('/api/shorts/{publicId}/like',          [$shortsCtrl, 'unlike'],        [$auth]);
+$router->post('/api/shorts/{publicId}/bookmark',        [$shortsCtrl, 'bookmark'],      [$auth]);
+$router->delete('/api/shorts/{publicId}/bookmark',      [$shortsCtrl, 'unbookmark'],    [$auth]);
+$router->get('/api/shorts/{publicId}/comments',         [$shortsCtrl, 'comments'],      [$authIfSent]);
+$router->post('/api/shorts/{publicId}/comments',        [$shortsCtrl, 'addComment'],    [$auth]);
+$router->post('/api/shorts/{publicId}/share',           [$shortsCtrl, 'share'],         [$authIfSent]);
+$router->post('/api/shorts/{publicId}/report',          [$shortsCtrl, 'report'],        [$auth]);
+
+$router->get('/api/agent/shorts',                       [$shortsCtrl, 'mine'],          [$auth, $agentOrUp]);
+$router->post('/api/agent/shorts',                      [$shortsCtrl, 'store'],         [$auth, $agentOrUp]);
+$router->put('/api/agent/shorts/{publicId}',            [$shortsCtrl, 'update'],        [$auth, $agentOrUp]);
+$router->delete('/api/agent/shorts/{publicId}',         [$shortsCtrl, 'destroy'],       [$auth, $agentOrUp]);
+
+$router->get('/api/admin/shorts',                       [$shortsCtrl, 'adminIndex'],    [$auth, $adminOnly]);
+$router->get('/api/admin/shorts/reports',               [$shortsCtrl, 'reports'],       [$auth, $adminOnly]);
+$router->put('/api/admin/shorts/reports/{reportId}/dismiss', [$shortsCtrl, 'dismissReport'], [$auth, $adminOnly]);
+$router->put('/api/admin/shorts/{publicId}/status',     [$shortsCtrl, 'moderate'],      [$auth, $adminOnly]);
+
 // ---- Hero images (public read + admin CRUD) -------------------------------
 $heroCtrl = new HeroImageController();
 $router->get('/api/hero-images',              [$heroCtrl, 'index']);
@@ -308,4 +345,6 @@ $router->get('/api/admin/permissions',                     [$adminCtrl, 'permiss
 $router->get('/api/admin/whatsapp-config',                 [$adminCtrl, 'whatsappConfig'],     [$auth, $adminOnly]);
 $router->put('/api/admin/whatsapp-config',                 [$adminCtrl, 'saveWhatsappConfig'], [$auth, $adminOnly]);
 $router->post('/api/admin/whatsapp-config/test',           [$adminCtrl, 'testWhatsapp'],       [$auth, $adminOnly]);
+$router->get('/api/admin/directory-password',              [$adminCtrl, 'directoryPassword'],     [$auth, $adminOnly]);
+$router->put('/api/admin/directory-password',              [$adminCtrl, 'saveDirectoryPassword'], [$auth, $adminOnly]);
 $router->put('/api/admin/whatsapp-recipients',             [$adminCtrl, 'saveWhatsappRecipients'], [$auth, $adminOnly]);

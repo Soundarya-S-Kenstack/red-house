@@ -11,6 +11,7 @@ use App\Repositories\AgentRepository;
 use App\Repositories\AgentServiceAreaRepository;
 use App\Repositories\UserRepository;
 use App\Services\AuthService;
+use App\Services\DirectoryAccess;
 use App\Services\OtpService;
 use App\Validators\Validator;
 
@@ -34,11 +35,19 @@ class AgentController
         $this->auth = new AuthService();
     }
 
+    /** GET /api/agents — the partner directory, behind its password. */
     public function index(Request $request): array
     {
+        (new DirectoryAccess())->assertAllowed($request);
         $limit = (int) ($request->query('limit') ?? 100);
         $rows = $this->agents->listWithUser($limit);
         return array_map([$this, 'mapRow'], $rows);
+    }
+
+    /** POST /api/agents/directory/unlock — body: { password }. */
+    public function unlockDirectory(Request $request): array
+    {
+        return (new DirectoryAccess())->unlock((string) $request->input('password', ''), $request->ip());
     }
 
     public function show(Request $request): array

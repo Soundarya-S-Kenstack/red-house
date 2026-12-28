@@ -11,6 +11,7 @@ use App\Repositories\MasterLocationRepository;
 use App\Repositories\ServiceCategoryRepository;
 use App\Repositories\ServiceRepository;
 use App\Repositories\PublicIdRepository;
+use App\Repositories\SocialPostRepository;
 
 /**
  * Service Posting Flow: Category/Subcategory -> Business Details -> Location
@@ -140,6 +141,7 @@ class ServiceListingService
             $this->services->replacePlans($serviceId, $data['pricingPlans']);
         }
         $row = $this->services->find($serviceId);
+        SocialPostRepository::syncListing('service', $serviceId);
         return $this->mapRow($this->services->findBySlugWithRelations($row['slug']));
     }
 

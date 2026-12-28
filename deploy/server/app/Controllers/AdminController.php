@@ -7,6 +7,7 @@ use App\Core\Database;
 use App\Core\Request;
 use App\Services\AdminService;
 use App\Services\BulkyWatzupClient;
+use App\Services\DirectoryAccess;
 use App\Services\WhatsAppService;
 use App\Validators\Validator;
 
@@ -207,6 +208,23 @@ class AdminController
     }
 
     /** GET /api/admin/permissions — roles.manage */
+    /** GET /api/admin/directory-password — whether one is set, never the password. */
+    public function directoryPassword(Request $request): array
+    {
+        return ['configured' => (new DirectoryAccess())->isConfigured()];
+    }
+
+    /** PUT /api/admin/directory-password — body: { password }. */
+    public function saveDirectoryPassword(Request $request): array
+    {
+        $password = (string) $request->input('password', '');
+        if (mb_strlen($password) < 6 || strlen($password) > 72) {
+            throw new ApiException('Use a password of 6 to 72 characters', 422);
+        }
+        (new DirectoryAccess())->setPassword($password);
+        return ['configured' => true];
+    }
+
     public function permissions(Request $request): array
     {
         return $this->service->permissions();

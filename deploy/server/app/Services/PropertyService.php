@@ -12,6 +12,7 @@ use App\Repositories\MasterLocationRepository;
 use App\Repositories\PropertyRepository;
 use App\Repositories\PropertyTypeRepository;
 use App\Repositories\PublicIdRepository;
+use App\Repositories\SocialPostRepository;
 
 class PropertyService
 {
@@ -458,6 +459,7 @@ class PropertyService
             $this->properties->clearImages($propertyId);
             $this->properties->attachImages($propertyId, $data['images']);
         }
+        SocialPostRepository::syncListing('property', $propertyId);
 
         return $this->mapRow($this->properties->findBySlugWithRelations($existing['slug']));
     }
@@ -854,6 +856,7 @@ class PropertyService
             'contactName' => ($row['contact_name'] ?? null) ?: null,
             'contactPhone' => ($row['contact_phone'] ?? null) ?: null,
             'priceMin' => $row['price_min'] !== null ? (int) $row['price_min'] : null,
+            'priceUnit' => $row['price_unit'] ?? null,
             'priceMax' => $row['price_max'] !== null ? (int) $row['price_max'] : null,
             'pricePerSqft' => $row['price_per_sqft'] !== null ? (int) $row['price_per_sqft'] : null,
             'negotiable' => (bool) $row['negotiable'],

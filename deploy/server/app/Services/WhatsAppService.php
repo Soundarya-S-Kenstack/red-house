@@ -26,11 +26,6 @@ class WhatsAppService
     /** Public URL for a listing, used in the share message. */
     public function listingUrl(string $kind, string $slug): string
     {
-        $base = rtrim((string) Env::get('APP_PUBLIC_URL', ''), '/');
-        if ($base === '') {
-            $base = rtrim((string) Env::get('APP_URL', 'https://redhouse.co.in'), '/');
-            $base = preg_replace('#/server/public$#', '', $base) ?: 'https://redhouse.co.in';
-        }
         // Must match the SPA's detail routes (router.jsx: product/:slug,
         // service/:slug). The plural paths are the catalogue pages, so every
         // product/service link sent over WhatsApp landed on "Page not found".
@@ -39,7 +34,38 @@ class WhatsAppService
             'service' => '/service/',
             default => '/property/',
         };
-        return $base . $path . $slug;
+        return $this->siteUrl($path . $slug);
+    }
+
+    private function siteUrl(string $path): string
+    {
+        $base = rtrim((string) Env::get('APP_PUBLIC_URL', ''), '/');
+        if ($base === '') {
+            $base = rtrim((string) Env::get('APP_URL', 'https://redhouse.co.in'), '/');
+            $base = preg_replace('#/server/public$#', '', $base) ?: 'https://redhouse.co.in';
+        }
+        return $base . $path;
+    }
+
+    /**
+     * Tell a partner what a Super Admin decided about their short.
+     * $outcome: published | restored | rejected | removed. Sent after the
+     * response; a failed send never undoes the decision.
+     */
+    public function notifyShortReviewed(array $short, string $outcome, ?string $remarks): void
+    {
+        $phone = (string) ($short['agent']['phone'] ?? '');
+        if ($phone === '') {
+            return;
+        }
+        $title = trim((string) ($short['title'] ?: $short['caption'] ?: 'Your short'));
+        $lines = match ($outcome) {
+            'published' => ['✅ *Your video is approved*', $title, '', 'It is now live on Red House:', $this->siteUrl('/shorts/' . $short['id'])],
+            'restored' => ['✅ *Your video is back on Red House*', $title, '', $this->siteUrl('/shorts/' . $short['id'])],
+            'rejected' => ['❌ *Your video is not approved*', $title, '', "*Remarks:* $remarks", '', 'You can correct the details and send it again, or post a new video:', $this->siteUrl('/agent/shorts')],
+            'removed' => ['⚠️ *Your video is removed from Red House*', $title, '', "*Remarks:* $remarks", '', $this->siteUrl('/agent/shorts')],
+        };
+        \App\Core\Deferred::run(fn () => $this->client()->sendText($phone, implode("\n", $lines), ['purpose' => 'short_review']));
     }
 
     /**
@@ -285,6 +311,10 @@ class WhatsAppService
         'Fully-Furnished' => 'முழு மரச்சாமான்கள்',
     ];
 
+    private const PRICE_UNIT_TA = [
+        'per_sqft' => 'சதுர அடி', 'per_sqm' => 'சதுர மீட்டர்', 'per_cent' => 'சென்ட்',
+        'per_acre' => 'ஏக்கர்', 'per_ground' => 'கிரவுண்ட்',
+    ];
     private const POSSESSION_TA = [
         'Ready to Move' => 'உடனடி குடியேற்றம்',
         'Under Construction' => 'கட்டுமானத்தில் உள்ளது',
@@ -322,6 +352,12 @@ class WhatsAppService
             $v = $this->inr((int) (!empty($l['discountPrice']) ? $l['discountPrice'] : $l['price']));
             $unit = $l['unitTa'] ?? $l['unit'] ?? null;
             return '*விலை:* ' . $v . ($unit ? " / {$unit}" : '');
+        }
+        // A layout's price is the unit price the poster entered, never a range
+        // worked out from its sites (same as formatListingPrice on the site).
+        if ($type === 'project' && empty($l['towers']) && !empty($l['unitPrice'])) {
+            $per = self::PRICE_UNIT_TA[$l['priceUnit'] ?? ''] ?? 'யூனிட்';
+            return '*யூனிட் விலை:* ' . $this->inr((int) $l['unitPrice']) . " / {$per}";
         }
         $v = $range($l['priceMin'] ?? null, $l['priceMax'] ?? null);
         return $v ? "*சிறந்த விலை:* {$v}" : null;
