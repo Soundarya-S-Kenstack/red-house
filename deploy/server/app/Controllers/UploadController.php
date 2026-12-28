@@ -90,7 +90,7 @@ class UploadController
      */
     public function shortForm(Request $request): array
     {
-        $prefix = $this->partnerPrefix($request);
+        $prefix = $this->uploaderPrefix($request);
         $mime = (string) $request->input('mime');
         $ext = ShortsService::FILE_TYPES[$mime] ?? throw new ApiException('Unsupported file type', 422);
         if (!ObjectStorage::enabled()) {
@@ -103,20 +103,22 @@ class UploadController
     /** Shorts are compressed to MP4 in the browser first (client lib/compressVideo.js). */
     public function shortVideo(Request $request): array
     {
-        return ['url' => $this->handle($request, 'shorts', ['video/mp4'], self::MAX_VIDEO_BYTES, [], 'mp4', 'video', $this->partnerPrefix($request))];
+        return ['url' => $this->handle($request, 'shorts', ['video/mp4'], self::MAX_VIDEO_BYTES, [], 'mp4', 'video', $this->uploaderPrefix($request))];
     }
 
     public function shortThumbnail(Request $request): array
     {
         return ['url' => $this->handle($request, 'shorts/covers', ['image/jpeg', 'image/webp'], self::MAX_IMAGE_BYTES, [
             'image/webp' => 'webp',
-        ], 'jpg', 'image', $this->partnerPrefix($request))];
+        ], 'jpg', 'image', $this->uploaderPrefix($request))];
     }
 
     /** Names the file after its uploader; ShortsService::uploadedFile() checks it. */
-    private function partnerPrefix(Request $request): string
+    private function uploaderPrefix(Request $request): string
     {
-        (new ShortsService())->requireAgent((int) $request->userId);
+        if ($request->userRole !== 'super_admin') {
+            (new ShortsService())->requireAgent((int) $request->userId);
+        }
         return 'u' . (int) $request->userId . '-';
     }
 

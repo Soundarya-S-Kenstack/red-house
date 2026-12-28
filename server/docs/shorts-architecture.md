@@ -2,8 +2,9 @@
 
 A vertical, swipeable video feed. Channel Partners upload a short video either
 for one of their existing listings or as a new promotion with its own details.
+Super Admins can post too, as Red House.
 
-Status: built. Run the v37 migration on a database before using it there.
+Status: built. Run the v37 and v39 migrations on a database before using it there.
 The app has no comment, share or save buttons (removed by choice, December 2026);
 their tables and API below still exist but nothing in the app calls them.
 Schema: `database/migrations/schema_v37_social_shorts.sql`.
@@ -12,7 +13,7 @@ Schema: `database/migrations/schema_v37_social_shorts.sql`.
 
 ```mermaid
 erDiagram
-  agents ||--o{ social_media_posts : posts
+  agents |o--o{ social_media_posts : posts
   districts |o--o{ social_media_posts : "filters by"
   cities |o--o{ social_media_posts : "filters by"
   areas |o--o{ social_media_posts : "filters by"
@@ -36,6 +37,7 @@ Views, likes, bookmarks, comments, shares and reports also reference `users`.
 | Listing title and price are read live | A changed price shows at once. Sold, expired, unpublished and deleted listings drop out of the feed. |
 | `category`, `district_id`, `city_id`, `area_id` are copied to the post | The feed can filter from its own index. Each listing service's `update()` calls `SocialPostRepository::syncListing()` to keep them current. |
 | A new short is `pending` until a Super Admin approves it | `published_at` is set on approval, so it enters the feed as new. Hiding and showing again needs no new approval. Changing an approved short's text, category, price or location makes it `pending` again, as does saving a `rejected` one. It keeps its first `published_at`, so it returns to its old place in the feed. |
+| `agent_id` is NULL for a short a Super Admin posts | It belongs to Red House, not a partner: the app shows the company logo and number (`client/src/config/site.js`). It can promote any public listing and is live at once, with no approval step. |
 | Generated `is_live` column | One indexed test replaces four conditions. |
 | Counters in `social_post_stats` | With counters on the post row, 6 of 8 concurrent clients liking the same short hit a deadlock. With this table none did. |
 | Media stores a path, not a listing image id | Saving a listing deletes and re-inserts its image rows, so ids change. |
@@ -65,12 +67,14 @@ The query is built in `SocialPostRepository::select()` and `feed()`. In outline:
 ```sql
 SELECT STRAIGHT_JOIN ...
 FROM social_media_posts p
-JOIN agents a FORCE INDEX (PRIMARY) ON a.id = p.agent_id AND <partner is active>
-JOIN users u ..., social_post_media m ..., social_post_stats s ...
+LEFT JOIN agents a FORCE INDEX (PRIMARY) ON a.id = p.agent_id AND <partner is active>
+LEFT JOIN users u ...
+JOIN social_post_media m ..., social_post_stats s ...
 LEFT JOIN properties / projects / products / services ON <matching type and id, publicly visible>
 LEFT JOIN districts, cities, areas
 WHERE p.is_live = 1 AND p.published_at <= NOW()
   AND (p.creation_type = 'new_promotion' OR <a listing matched>)
+  AND (p.agent_id IS NULL OR <an active partner matched>)
   -- optional filters go here
 ORDER BY p.published_at DESC, p.id DESC
 LIMIT 11;
@@ -163,10 +167,12 @@ ON DUPLICATE KEY UPDATE watch_ms = GREATEST(watch_ms, VALUES(watch_ms)),
 | `DELETE /api/shorts/comments/{id}` | Signed in | |
 | `POST /api/shorts/{publicId}/share` | Public | |
 | `POST /api/shorts/{publicId}/report` | Signed in | Once per user |
-| `POST /api/uploads/short-form` | Partner | Signed form for uploading straight to S3, or `form: null` when S3 is not set up |
-| `POST /api/uploads/short-video`, `/short-thumbnail` | Partner | Used without S3. Returns the URL |
+| `POST /api/uploads/short-form` | Partner, Super Admin | Signed form for uploading straight to S3, or `form: null` when S3 is not set up |
+| `POST /api/uploads/short-video`, `/short-thumbnail` | Partner, Super Admin | Used without S3. Returns the URL |
 | `GET` / `POST /api/agent/shorts`, `PUT` / `DELETE /api/agent/shorts/{publicId}` | Partner | Own shorts only; the first page also has `totals` (shorts, views, likes) |
 | `GET /api/admin/shorts`, `/api/admin/shorts/reports` | Super Admin | |
+| `POST /api/admin/shorts` | Super Admin | Posts as Red House; same body as the partner route |
+| `GET /api/admin/shorts/listings` | Super Admin | Public listings to choose from |
 | `PUT /api/admin/shorts/{publicId}/status` | Super Admin | `published` approves or restores, `rejected` refuses a waiting short, `removed` takes a live one down. The last two need a `note`, stored as `review_note` and sent to the partner on WhatsApp, as approval is |
 | `PUT /api/admin/shorts/reports/{id}/dismiss` | Super Admin | |
 

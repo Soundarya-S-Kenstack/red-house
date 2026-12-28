@@ -87,8 +87,11 @@ function VideoPicker({ onReady, onReset }) {
   );
 }
 
-/** Post a new short, or edit one (`short`). The video itself can't be swapped later. */
-export default function ShortForm({ short, onDone }) {
+/**
+ * Post a new short, or edit one (`short`). The video itself can't be swapped later.
+ * With `asRedHouse` a Super Admin posts for the company: any listing, live at once.
+ */
+export default function ShortForm({ short, asRedHouse = false, onDone }) {
   const toast = useUiStore((s) => s.showToast);
   const editing = Boolean(short);
   const needsApproval = !editing || short.status === "rejected";
@@ -106,11 +109,15 @@ export default function ShortForm({ short, onDone }) {
 
   useEffect(() => {
     if (editing) return;
+    if (asRedHouse) {
+      api.get("/admin/shorts/listings").then(setListings).catch((e) => toast(e.message, "danger"));
+      return;
+    }
     const now = Date.now();
     api.get("/my-listings")
       .then((rows) => setListings(rows.filter((r) => r.status === "active" && (!r.expiresAt || new Date(r.expiresAt.replace(" ", "T")) > now))))
       .catch(() => setListings([]));
-  }, [editing]);
+  }, [editing, asRedHouse, toast]);
 
   const submit = async (e) => {
     e.preventDefault();
@@ -124,9 +131,9 @@ export default function ShortForm({ short, onDone }) {
         saved = await api.put(`/agent/shorts/${short.id}`, details);
       } else {
         const [listingKind, listingId] = f.listing.split(":");
-        saved = await api.post("/agent/shorts", { ...video, ...details, ...(kind === "listing" ? { listingKind, listingId } : {}) });
+        saved = await api.post(asRedHouse ? "/admin/shorts" : "/agent/shorts", { ...video, ...details, ...(kind === "listing" ? { listingKind, listingId } : {}) });
       }
-      toast(saved.status === "pending" ? "Sent for approval. It goes live once Red House approves it." : "Short updated", "success");
+      toast(saved.status === "pending" ? "Sent for approval. It goes live once Red House approves it." : asRedHouse ? "Short is live" : "Short updated", "success");
       onDone();
     } catch (err) {
       toast(err.message, "danger");
@@ -145,7 +152,7 @@ export default function ShortForm({ short, onDone }) {
 
       {!editing && (
         <div className="grid grid-cols-2 gap-2" role="group" aria-label="What is this short about?">
-          {[["listing", "My listing"], ["new", "New promotion"]].map(([value, label]) => (
+          {[["listing", asRedHouse ? "A listing" : "My listing"], ["new", "New promotion"]].map(([value, label]) => (
             <button key={value} type="button" aria-pressed={kind === value} onClick={() => setKind(value)}
               className={cn("rounded-xl border px-3 py-2.5 text-sm font-semibold", kind === value ? "border-brand bg-brand-light text-brand-dark" : "border-line-strong text-ink-secondary")}>
               {label}
@@ -155,12 +162,12 @@ export default function ShortForm({ short, onDone }) {
       )}
 
       {kind === "listing" && !editing && (listings?.length === 0 ? (
-        <p className="rounded-lg bg-surface-muted p-3 text-sm text-ink-secondary">You have no active listings. Choose &quot;New promotion&quot; instead.</p>
+        <p className="rounded-lg bg-surface-muted p-3 text-sm text-ink-secondary">{asRedHouse ? "There are no active listings." : "You have no active listings."} Choose &quot;New promotion&quot; instead.</p>
       ) : (
         <SearchableSelect
-          label="Listing" value={f.listing} onChange={(e) => set({ listing: e.target.value })} placeholder="Search your listings…" disabled={!listings}
+          label="Listing" value={f.listing} onChange={(e) => set({ listing: e.target.value })} placeholder={asRedHouse ? "Search by title or ID…" : "Search your listings…"} disabled={!listings}
           options={[{ value: "", label: listings ? "Select a listing" : "Loading…" }, ...(listings || []).map((r) => ({
-            value: `${r.listingKind}:${r.id}`, label: `${r.title || r.businessName} (${listingKindLabel(r.listingKind, r.listingType)})`,
+            value: `${r.listingKind}:${r.id}`, label: `${r.title || r.businessName} (${listingKindLabel(r.listingKind, r.listingType)})${asRedHouse && r.publicId ? ` · ${r.publicId}` : ""}`,
           }))]}
         />
       ))}
@@ -169,7 +176,7 @@ export default function ShortForm({ short, onDone }) {
         <dl className="space-y-1 rounded-lg bg-surface-muted p-3 text-sm">
           <div><dt className="inline font-semibold">Category · <span lang="ta">கேட்டகிரி</span>: </dt><dd className="inline">{category.label} · <span lang="ta">{category.ta}</span></dd></div>
           <div><dt className="inline font-semibold">Location · <span lang="ta">லொகேஷன்</span>: </dt><dd className="inline">{[chosen.locality, chosen.city, chosen.district].filter(Boolean).join(", ") || "—"}</dd></div>
-          <p className="text-xs text-ink-secondary">Taken from your listing.</p>
+          <p className="text-xs text-ink-secondary">Taken from {asRedHouse ? "the" : "your"} listing.</p>
         </dl>
       )}
 
@@ -202,11 +209,12 @@ export default function ShortForm({ short, onDone }) {
       </label>
 
       <Button type="submit" loading={busy} disabled={!complete || (!editing && !video)} className="w-full justify-center">
-        {needsApproval ? "Send for approval" : "Save changes"}
+        {asRedHouse ? "Publish short" : needsApproval ? "Send for approval" : "Save changes"}
       </Button>
       {short?.status !== "removed" && (
         <p className="!mt-2 text-center text-xs text-ink-secondary">
-          {short?.status === "published" || short?.status === "archived"
+          {asRedHouse ? "It goes live at once, under the Red House name and phone number."
+            : short?.status === "published" || short?.status === "archived"
             ? "If you change anything, this short leaves the site until Red House approves it again."
             : "Red House checks each short before it appears on the site."}
         </p>

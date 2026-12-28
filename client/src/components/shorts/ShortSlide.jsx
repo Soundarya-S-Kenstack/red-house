@@ -3,7 +3,9 @@ import { Link } from "react-router-dom";
 import { motion } from "framer-motion";
 import { Eye, Flag, Heart, MapPin, Pause, Phone, Play, Share2, Volume2, VolumeX } from "lucide-react";
 import Avatar from "../common/Avatar";
+import Logo from "../layout/Logo";
 import { WhatsAppIcon } from "../layout/SocialIcons";
+import { site } from "../../config/site";
 import { api } from "../../lib/api";
 import { cn } from "../../lib/cn";
 import { listingContactLinks } from "../../lib/format";
@@ -134,7 +136,8 @@ export default function ShortSlide({ short, active, mounted, preload, muted, onT
     if (shared) api.post(`/shorts/${short.id}/share`, { type }).catch(() => {});
   };
 
-  const contact = listingContactLinks({ title: short.title }, short.agent.phone);
+  const byRedHouse = !short.agent.id; // posted by a Super Admin, not a partner
+  const contact = listingContactLinks({ title: short.title }, byRedHouse ? site.phone : short.agent.phone);
   const price = shortPrice(short.price);
   const { poster, url } = short.video;
 
@@ -187,10 +190,12 @@ export default function ShortSlide({ short, active, mounted, preload, muted, onT
       </div>
 
       <div className="absolute inset-x-0 bottom-0 z-10 p-4 pb-5 pr-[4.5rem] text-white">
-        <Link to={`/agents/${short.agent.id}`} className="mb-2 inline-flex max-w-full items-center gap-2 text-white hover:text-white">
-          <Avatar src={short.agent.avatar} alt="" className="h-9 w-9 ring-2 ring-white/60" />
-          <span className="truncate text-sm font-semibold">{short.agent.name}</span>
-        </Link>
+        {byRedHouse ? <Logo mono className="mb-2" /> : (
+          <Link to={`/agents/${short.agent.id}`} className="mb-2 inline-flex max-w-full items-center gap-2 text-white hover:text-white">
+            <Avatar src={short.agent.avatar} alt="" className="h-9 w-9 ring-2 ring-white/60" />
+            <span className="truncate text-sm font-semibold">{short.agent.name}</span>
+          </Link>
+        )}
         {short.title && <h2 className="line-clamp-2 text-base font-bold leading-snug text-white">{short.title}</h2>}
         <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-sm">
           {price && <span className="font-bold">{price}</span>}

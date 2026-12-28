@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
-import { ExternalLink } from "lucide-react";
+import { ExternalLink, Plus } from "lucide-react";
 import { PageHeader, TableCard, Thead, Th, Tbody, Tr, Td, DataState } from "../../components/admin/ui";
 import Badge from "../../components/common/Badge";
 import Button from "../../components/common/Button";
 import Modal from "../../components/common/Modal";
+import ShortForm from "../../components/shorts/ShortForm";
 import { REPORT_REASONS } from "../../components/shorts/reportReasons";
 import { api } from "../../lib/api";
 import { cn } from "../../lib/cn";
@@ -37,7 +38,7 @@ function RemarksDialog({ short, status, initial, onSubmit, onClose }) {
       <form onSubmit={submit} className="space-y-4">
         <p className="text-sm text-ink-secondary">
           {removing ? "It disappears from the site at once. You can restore it later." : "It stays off the site. The partner can correct it and send it again."}
-          {" "}{short.agentName} gets your remarks on WhatsApp.
+          {" "}{short.agentId ? `${short.agentName} gets your remarks on WhatsApp.` : "Your remarks are kept in the records."}
         </p>
         <label className="block text-sm font-medium text-ink">
           Remarks
@@ -70,7 +71,7 @@ function ShortsTable({ view }) {
       // Give reports and shorts one row shape: { key, short, report? }.
       const items = d.items.map((x) => (isReports
         ? { key: x.id, short: x.short, report: x }
-        : { key: x.id, short: { id: x.id, title: x.title || x.caption, status: x.status, agentName: x.agent.name, poster: x.video.poster }, item: x }));
+        : { key: x.id, short: { id: x.id, title: x.title || x.caption, status: x.status, agentId: x.agent.id, agentName: x.agent.name, poster: x.video.poster }, item: x }));
       setRows((r) => (cursor ? [...r, ...items] : items));
       setNext(d.nextCursor);
       setFailed(false);
@@ -142,13 +143,26 @@ function ShortsTable({ view }) {
 
 export default function AdminShorts() {
   const [view, setView] = useState(VIEWS[0]);
+  const [creating, setCreating] = useState(false);
+  const [posted, setPosted] = useState(0); // remounts the table, so a new short shows
+  const onPosted = () => {
+    setCreating(false);
+    setPosted((n) => n + 1);
+    setView(VIEWS.find((v) => v.key === "all"));
+  };
   return (
     <>
-      <PageHeader title="Shorts" subtitle="Approve new videos before they go live, and review reported ones" />
+      <PageHeader
+        title="Shorts" subtitle="Approve new videos before they go live, and review reported ones"
+        actions={<Button leftIcon={<Plus className="h-4 w-4" />} onClick={() => setCreating(true)}>Create short</Button>}
+      />
       <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="Show">
         {VIEWS.map((v) => <button key={v.key} type="button" aria-pressed={v === view} onClick={() => setView(v)} className={cn("chip", v === view && "chip-active")}>{v.label}</button>)}
       </div>
-      <ShortsTable key={view.key} view={view} />
+      <ShortsTable key={`${view.key}-${posted}`} view={view} />
+      <Modal open={creating} onClose={() => setCreating(false)} title="Create short" size="lg">
+        {creating && <ShortForm asRedHouse onDone={onPosted} />}
+      </Modal>
     </>
   );
 }

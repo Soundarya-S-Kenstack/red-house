@@ -125,6 +125,16 @@ class ShortsController
         return $this->shorts->adminList($request->query('status'), (int) $request->query('cursor') ?: null);
     }
 
+    public function adminStore(Request $request): array
+    {
+        return $this->shorts->createAsRedHouse((int) $request->userId, $request->all(), $request->ip());
+    }
+
+    public function listingChoices(): array
+    {
+        return $this->shorts->listingChoices();
+    }
+
     public function moderate(Request $request): array
     {
         return $this->shorts->moderate($this->id($request), (string) $request->input('status', ''), (int) $request->userId, $request->ip(), $request->input('note'));

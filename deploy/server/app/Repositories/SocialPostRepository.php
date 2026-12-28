@@ -24,16 +24,21 @@ class SocialPostRepository extends BaseRepository
     private const PROPERTY_CATEGORY = "IF(l.listing_type IN ('rent', 'pg') OR l.wanted_for = 'rent_lease', 'rent', 'sale')";
     private const KIND_CATEGORY = ['project' => 'sale', 'product' => 'product', 'service' => 'service'];
 
-    /** A listing short is shown only while its listing is publicly visible. */
-    private const LISTING_IS_LIVE = "(p.creation_type = 'new_promotion' OR COALESCE(pr.id, pj.id, pd.id, sv.id) IS NOT NULL)";
+    /**
+     * A listing short is shown only while its listing is publicly visible, and a
+     * partner's only while the partner is active. Red House's own have no agent_id.
+     */
+    private const IS_SHOWN = "(p.creation_type = 'new_promotion' OR COALESCE(pr.id, pj.id, pd.id, sv.id) IS NOT NULL)
+        AND (p.agent_id IS NULL OR u.id IS NOT NULL)";
 
     /**
      * SELECT ... FROM ... for a short with everything a slide shows.
      * $driver is the table MariaDB reads first (STRAIGHT_JOIN keeps this order).
      * FORCE INDEX matters too: MariaDB would otherwise scan a small table (a few
      * partners) into a join buffer, which loses the order and sorts every short.
-     * With $liveOnly, hidden listings, suspended partners and unfinished videos
-     * drop out; without it the owner and admins still see those rows.
+     * With $liveOnly, unfinished videos drop out, and IS_SHOWN drops hidden
+     * listings and suspended partners; without it the owner and admins still see
+     * those rows.
      */
     private function select(string $driver, bool $liveOnly, ?int $userId, array &$params): string
     {
@@ -75,8 +80,8 @@ class SocialPostRepository extends BaseRepository
                 s.views_count, s.likes_count, s.comments_count, s.shares_count, s.bookmarks_count,
                 $viewer
             FROM $driver
-            $inner agents a FORCE INDEX (PRIMARY) ON a.id = p.agent_id $agentLive
-            $inner users u FORCE INDEX (PRIMARY) ON u.id = a.user_id $userLive
+            LEFT JOIN agents a FORCE INDEX (PRIMARY) ON a.id = p.agent_id $agentLive
+            LEFT JOIN users u FORCE INDEX (PRIMARY) ON u.id = a.user_id $userLive
             $inner social_post_media m FORCE INDEX (uq_spm_post_order) ON m.post_id = p.id AND m.sort_order = 0 $mediaLive
             $inner social_post_stats s FORCE INDEX (PRIMARY) ON s.post_id = p.id
             $listingJoins
@@ -101,7 +106,7 @@ class SocialPostRepository extends BaseRepository
     {
         $params = [];
         $sql = $this->select('social_media_posts p', true, $userId, $params)
-            . ' WHERE p.is_live = 1 AND p.published_at <= NOW() AND ' . self::LISTING_IS_LIVE;
+            . ' WHERE p.is_live = 1 AND p.published_at <= NOW() AND ' . self::IS_SHOWN;
 
         foreach (['category' => 'category', 'districtId' => 'district_id', 'cityId' => 'city_id', 'areaId' => 'area_id', 'agentId' => 'agent_id'] as $key => $column) {
             if (!empty($f[$key])) {
@@ -132,7 +137,7 @@ class SocialPostRepository extends BaseRepository
         $params = ['owner' => $userId];
         $sql = $this->select('social_post_bookmarks b JOIN social_media_posts p ON p.id = b.post_id', true, $userId, $params);
         $sql = str_replace('s.bookmarks_count,', 's.bookmarks_count, b.created_at AS saved_at,', $sql)
-            . ' WHERE b.user_id = :owner AND p.is_live = 1 AND ' . self::LISTING_IS_LIVE;
+            . ' WHERE b.user_id = :owner AND p.is_live = 1 AND ' . self::IS_SHOWN;
         if ($before) {
             $sql .= ' AND (b.created_at < :before1 OR (b.created_at = :before2 AND b.post_id < :before_id))';
             [$params['before1'], $params['before_id']] = $before;
@@ -145,7 +150,7 @@ class SocialPostRepository extends BaseRepository
     {
         $params = ['public_id' => $publicId];
         $sql = $this->select('social_media_posts p', true, $userId, $params)
-            . ' WHERE p.public_id = :public_id AND p.is_live = 1 AND ' . self::LISTING_IS_LIVE;
+            . ' WHERE p.public_id = :public_id AND p.is_live = 1 AND ' . self::IS_SHOWN;
         return $this->fetch($sql, $params)[0] ?? null;
     }
 
@@ -169,7 +174,7 @@ class SocialPostRepository extends BaseRepository
     {
         $params = ['agent' => $agentId];
         $live = $this->select('social_media_posts p', true, null, $params)
-            . ' WHERE p.agent_id = :agent AND p.is_live = 1 AND p.published_at <= NOW() AND ' . self::LISTING_IS_LIVE;
+            . ' WHERE p.agent_id = :agent AND p.is_live = 1 AND p.published_at <= NOW() AND ' . self::IS_SHOWN;
         $row = $this->fetch("SELECT COUNT(*) AS shorts, SUM(views_count) AS views, SUM(likes_count) AS likes FROM ($live) t", $params)[0];
         return array_map('intval', $row);
     }
@@ -228,19 +233,52 @@ class SocialPostRepository extends BaseRepository
         $this->db()->prepare('UPDATE social_media_posts SET deleted_at = NOW() WHERE id = :id')->execute(['id' => $id]);
     }
 
+    /** Whether schema v39 has run, which lets a short belong to Red House. */
+    public function allowsRedHouse(): bool
+    {
+        return $this->fetch(
+            "SELECT IS_NULLABLE FROM information_schema.COLUMNS
+             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'social_media_posts' AND COLUMN_NAME = 'agent_id'",
+            []
+        )[0]['IS_NULLABLE'] === 'YES';
+    }
+
+    private const PUBLIC_LISTING = "l.status = 'active' AND l.deleted_at IS NULL AND (l.expires_at IS NULL OR l.expires_at > NOW())";
+
+    /** Every public listing, newest first, for a Super Admin to choose from. */
+    public function promotableListings(int $limitPerKind): array
+    {
+        $rows = [];
+        foreach (self::LISTINGS as $kind => [, $table]) {
+            $title = $kind === 'service' ? 'l.business_name' : 'l.title';
+            $type = $kind === 'property' ? 'l.listing_type, l.wanted_for' : 'NULL AS listing_type, NULL AS wanted_for';
+            array_push($rows, ...$this->fetch(
+                "SELECT '$kind' AS kind, l.id, l.public_id, $title AS title, $type,
+                        di.name AS district, ci.name AS city, ar.name AS locality
+                 FROM $table l
+                 LEFT JOIN districts di ON di.id = l.district_id
+                 LEFT JOIN cities ci ON ci.id = l.city_id
+                 LEFT JOIN areas ar ON ar.id = l.area_id
+                 WHERE " . self::PUBLIC_LISTING . " ORDER BY l.id DESC LIMIT $limitPerKind",
+                []
+            ));
+        }
+        return $rows;
+    }
+
     /**
-     * The listing a partner wants to promote, if it is theirs and public.
+     * The listing to promote, if it is public and belongs to $owner
+     * (['user' => id, 'agent' => id]); null = anyone's, for a Super Admin.
      * Returns category, district_id, city_id and area_id for the post.
      */
-    public function promotableListing(string $kind, int $listingId, int $userId, int $agentId): ?array
+    public function promotableListing(string $kind, int $listingId, ?array $owner): ?array
     {
         [, $table] = self::LISTINGS[$kind];
         $category = $kind === 'property' ? self::PROPERTY_CATEGORY : "'" . self::KIND_CATEGORY[$kind] . "'";
         return $this->fetch(
             "SELECT id, $category AS category, district_id, city_id, area_id FROM $table l
-             WHERE id = :id AND (user_id = :user OR agent_id = :agent)
-               AND status = 'active' AND deleted_at IS NULL AND (expires_at IS NULL OR expires_at > NOW())",
-            ['id' => $listingId, 'user' => $userId, 'agent' => $agentId]
+             WHERE id = :id AND " . self::PUBLIC_LISTING . ($owner ? ' AND (user_id = :user OR agent_id = :agent)' : ''),
+            ['id' => $listingId] + ($owner ?? [])
         )[0] ?? null;
     }
 
@@ -414,12 +452,12 @@ class SocialPostRepository extends BaseRepository
     {
         $params = ['status' => $status];
         $sql = 'SELECT r.id, r.reason, r.description, r.status, UNIX_TIMESTAMP(r.created_at) AS created_ts, rep.name AS reporter,
-                    p.public_id, p.caption, p.title, p.status AS post_status, p.deleted_at, u.name AS agent_name, m.thumbnail_path
+                    p.public_id, p.caption, p.title, p.status AS post_status, p.deleted_at, p.agent_id, u.name AS agent_name, m.thumbnail_path
                 FROM social_post_reports r
                 JOIN social_media_posts p ON p.id = r.post_id
                 JOIN users rep ON rep.id = r.reported_by
-                JOIN agents a ON a.id = p.agent_id
-                JOIN users u ON u.id = a.user_id
+                LEFT JOIN agents a ON a.id = p.agent_id
+                LEFT JOIN users u ON u.id = a.user_id
                 LEFT JOIN social_post_media m ON m.post_id = p.id AND m.sort_order = 0
                 WHERE r.status = :status';
         if ($beforeId) {

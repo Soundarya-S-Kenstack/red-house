@@ -16,6 +16,10 @@ use App\Repositories\SocialPostRepository;
 
 class ShortsService
 {
+    /** Shown as the poster of a short a Super Admin made. */
+    private const RED_HOUSE = 'Red House';
+    /** Newest listings of each kind offered to a Super Admin. */
+    private const LISTING_CHOICES = 1000;
     public const PAGE = 10;
     /** Slightly over 60s: phones often record a few frames past the limit. */
     private const MAX_DURATION_MS = 61000;
@@ -267,18 +271,58 @@ class ShortsService
         return $agent;
     }
 
-    /** Posts a short. It stays off the site until a Super Admin approves it. */
+    /** Posts a partner's short. It stays off the site until a Super Admin approves it. */
     public function create(int $userId, array $data): array
     {
         $agent = $this->requireAgent($userId);
+        $publicId = $this->store($userId, $data, (int) $agent['id']);
+        $short = $this->map($this->posts->findAny($publicId, $userId));
+        $this->askApproval($short);
+        return $short;
+    }
 
+    /** Posts a short as Red House, for any public listing. Live at once: a Super Admin made it. */
+    public function createAsRedHouse(int $adminId, array $data, string $ip): array
+    {
+        if (!$this->posts->allowsRedHouse()) {
+            throw new ApiException('Shorts by Red House need the v39 database update first', 503);
+        }
+        $publicId = $this->store($adminId, $data, null, function (int $id) use ($adminId, $ip) {
+            $this->posts->publish($id);
+            (new AuditLogRepository())->record($adminId, 'short.created', 'short', $id, null, ['status' => 'published'], $ip);
+        });
+        return $this->map($this->posts->findAny($publicId, $adminId));
+    }
+
+    /** What a Super Admin can choose from; keys as in GET /api/my-listings. */
+    public function listingChoices(): array
+    {
+        return array_map(fn ($r) => [
+            'listingKind' => $r['kind'],
+            'id' => (int) $r['id'],
+            'publicId' => $r['public_id'],
+            'title' => $r['title'],
+            'listingType' => $r['listing_type'],
+            'wantedFor' => $r['wanted_for'],
+            'district' => $r['district'],
+            'city' => $r['city'],
+            'locality' => $r['locality'],
+        ], $this->posts->promotableListings(self::LISTING_CHOICES));
+    }
+
+    /**
+     * Saves a new `pending` short and returns its public id. $agentId is null for
+     * Red House. $afterSave gets the row id, inside the same transaction.
+     */
+    private function store(int $userId, array $data, ?int $agentId, ?callable $afterSave = null): string
+    {
         $duration = (int) ($data['durationMs'] ?? 0);
         if ($duration <= 0 || $duration > self::MAX_DURATION_MS) {
             throw new ApiException('Shorts can be up to 60 seconds', 422);
         }
         $post = $this->editable($data) + [
             'public_id' => Str::randomToken(8),
-            'agent_id' => (int) $agent['id'],
+            'agent_id' => $agentId,
             'status' => 'pending',
         ];
 
@@ -287,9 +331,9 @@ class ShortsService
             if (!in_array($kind, self::KINDS, true)) {
                 throw new ApiException('Unknown listing type', 422);
             }
-            $listing = $this->posts->promotableListing($kind, (int) $data['listingId'], $userId, (int) $agent['id']);
+            $listing = $this->posts->promotableListing($kind, (int) $data['listingId'], $agentId ? ['user' => $userId, 'agent' => $agentId] : null);
             if (!$listing) {
-                throw new ApiException('Choose one of your own active listings', 422);
+                throw new ApiException($agentId ? 'Choose one of your own active listings' : 'Choose an active listing', 422);
             }
             $post = [
                 'creation_type' => 'existing_listing',
@@ -309,17 +353,20 @@ class ShortsService
             ?? throw new ApiException('Please upload a video', 422);
         $cover = $this->acceptFile($data['thumbnailUrl'] ?? null, 'shorts/covers', $userId);
 
-        Database::transaction(fn () => $this->posts->createWithMedia($post, [
-            'path' => $video['url'],
-            'thumb' => $cover['url'] ?? null,
-            'ms' => $duration,
-            'w' => min(65535, max(0, (int) ($data['width'] ?? 0))) ?: null,
-            'h' => min(65535, max(0, (int) ($data['height'] ?? 0))) ?: null,
-            'bytes' => $video['bytes'],
-        ]));
-        $short = $this->map($this->posts->findAny($post['public_id'], $userId));
-        $this->askApproval($short);
-        return $short;
+        Database::transaction(function () use ($post, $video, $cover, $duration, $data, $afterSave) {
+            $id = $this->posts->createWithMedia($post, [
+                'path' => $video['url'],
+                'thumb' => $cover['url'] ?? null,
+                'ms' => $duration,
+                'w' => min(65535, max(0, (int) ($data['width'] ?? 0))) ?: null,
+                'h' => min(65535, max(0, (int) ($data['height'] ?? 0))) ?: null,
+                'bytes' => $video['bytes'],
+            ]);
+            if ($afterSave) {
+                $afterSave($id);
+            }
+        });
+        return $post['public_id'];
     }
 
     public function update(string $publicId, int $userId, array $data): array
@@ -616,7 +663,8 @@ class ShortsService
                     'id' => $r['public_id'],
                     'title' => $r['title'] ?: $r['caption'],
                     'status' => $r['deleted_at'] ? 'deleted' : $r['post_status'],
-                    'agentName' => $r['agent_name'],
+                    'agentId' => $r['agent_id'] !== null ? (int) $r['agent_id'] : null,
+                    'agentName' => $r['agent_id'] !== null ? $r['agent_name'] : self::RED_HOUSE,
                     'poster' => $r['thumbnail_path'],
                 ],
             ], $rows),
@@ -713,7 +761,8 @@ class ShortsService
             'locality' => $r['area_name'],
             'listing' => $r['listing_slug'] ? ['kind' => $r['listing_type'], 'slug' => $r['listing_slug']] : null,
             'isPromotion' => $r['listing_type'] === null,
-            'agent' => [
+            // id null: Red House itself. The client adds its logo and phone number.
+            'agent' => $r['agent_id'] === null ? ['id' => null, 'name' => self::RED_HOUSE, 'avatar' => null, 'phone' => null] : [
                 'id' => (int) $r['agent_id'],
                 'name' => $r['agency_name'] ?: $r['agent_name'],
                 'avatar' => $r['agent_avatar'],

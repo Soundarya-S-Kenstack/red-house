@@ -310,6 +310,8 @@ $router->put('/api/agent/shorts/{publicId}',            [$shortsCtrl, 'update'],
 $router->delete('/api/agent/shorts/{publicId}',         [$shortsCtrl, 'destroy'],       [$auth, $agentOrUp]);
 
 $router->get('/api/admin/shorts',                       [$shortsCtrl, 'adminIndex'],    [$auth, $adminOnly]);
+$router->post('/api/admin/shorts',                      [$shortsCtrl, 'adminStore'],    [$auth, $adminOnly]);
+$router->get('/api/admin/shorts/listings',              [$shortsCtrl, 'listingChoices'], [$auth, $adminOnly]);
 $router->get('/api/admin/shorts/reports',               [$shortsCtrl, 'reports'],       [$auth, $adminOnly]);
 $router->put('/api/admin/shorts/reports/{reportId}/dismiss', [$shortsCtrl, 'dismissReport'], [$auth, $adminOnly]);
 $router->put('/api/admin/shorts/{publicId}/status',     [$shortsCtrl, 'moderate'],      [$auth, $adminOnly]);

@@ -188,7 +188,7 @@ function PartnerShorts({ shorts }) {
     <div className="mt-6">
       <ul className={SHORT_GRID}>
         {shorts.status === "loading"
-          ? [0, 1, 2].map((i) => <li key={i} className="skeleton aspect-[9/16] rounded-2xl" />)
+          ? [0, 1, 2].map((i) => <li key={i} className="skeleton aspect-[9/16] rounded-none" />)
           : shorts.items.map((s) => <ShortTile key={s.id} short={s} />)}
       </ul>
       {shorts.next && <Button variant="outline" className="mx-auto mt-6 flex" onClick={() => shorts.load(shorts.next)}>Load more</Button>}

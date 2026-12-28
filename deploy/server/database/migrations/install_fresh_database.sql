@@ -8128,14 +8128,15 @@ ALTER TABLE product_categories ADD INDEX IF NOT EXISTS idx_product_categories_sl
 ALTER TABLE service_categories ADD INDEX IF NOT EXISTS idx_service_categories_slug (slug);
 ALTER TABLE project_categories ADD INDEX IF NOT EXISTS idx_project_categories_slug (slug);
 
--- Shorts (schema v37)
+-- Shorts (schema v37, v39)
 DROP TABLE IF EXISTS `social_media_posts`;
 CREATE TABLE `social_media_posts` (
   `id` int(10) unsigned NOT NULL AUTO_INCREMENT,
   -- Random token for share links. Not from id_counters: that ledger is the
   -- gap-free listing series and would serialise posting with listing creation.
   `public_id` varchar(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-  `agent_id` int(10) unsigned NOT NULL,
+  -- NULL: posted by a Super Admin as Red House.
+  `agent_id` int(10) unsigned DEFAULT NULL,
   `creation_type` enum('existing_listing','new_promotion') NOT NULL,
   -- Which table listing_id points at; both NULL for a new promotion.
   `listing_type` enum('property','project','product','service') DEFAULT NULL,
