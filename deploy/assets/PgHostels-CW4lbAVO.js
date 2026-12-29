@@ -1,1 +1,0 @@
-import{t as e}from"./jsx-runtime-CaR_m4Xc.js";import{t}from"./ListPage-CIgb-I9B.js";var n=e();function r(){return(0,n.jsx)(t,{listingType:`pg`,title:`PG & Hostels across Tamil Nadu`,subtitle:`For students & working professionals`})}export{r as default};
