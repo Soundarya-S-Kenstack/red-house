@@ -18,12 +18,12 @@ export const SHORT_GRID = "grid grid-cols-3 gap-0.5 sm:gap-1 lg:grid-cols-4";
  * One video in a profile's SHORT_GRID, laid out like a reels grid: the cover and
  * its view count, with likes on hover. The options button shows only with `onMenu`.
  */
-export default function ShortTile({ short, onMenu }) {
+export default function ShortTile({ short, onMenu, className }) {
   const { poster, url, source } = short.video;
   const [tone, label] = STATUS[short.status] || [];
   const cover = cn("h-full w-full object-cover", label && "opacity-60");
   return (
-    <li className="group relative aspect-[9/16] overflow-hidden bg-neutral-900">
+    <li className={cn("group relative aspect-[9/16] overflow-hidden bg-neutral-900", className)}>
       <Link to={`/shorts/${short.id}`} aria-label={`Watch ${shortName(short)}`} className="block h-full text-white hover:text-white">
         {poster && <img src={poster} alt="" loading="lazy" className={cover} />}
         {/* No cover was saved: show a frame of the video itself. */}

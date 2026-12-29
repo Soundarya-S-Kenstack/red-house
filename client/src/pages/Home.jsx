@@ -19,6 +19,7 @@ import HeroBannerSlider from "../components/common/HeroBannerSlider";
 import HeroSearch from "../components/search/HeroSearch";
 import RecommendedProjects from "../components/property/RecommendedProjects";
 import HomeCarouselSection from "../components/common/HomeCarouselSection";
+import HomeShorts from "../components/home/HomeShorts";
 import Testimonials from "../components/home/Testimonials";
 import PropertyCard from "../components/property/PropertyCard";
 import ProductCard from "../components/property/ProductCard";
@@ -174,6 +175,8 @@ export default function Home() {
       </div>
 
       <div className="container-app">
+        <HomeShorts />
+
         <HomeCarouselSection
           title="Property Listing"
           subtitle="Fresh buy &amp; rent listings across Tamil Nadu"
