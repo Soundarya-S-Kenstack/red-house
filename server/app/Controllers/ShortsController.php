@@ -131,9 +131,14 @@ class ShortsController
     }
 
     public function adminUpdate(Request $request): array
-    {
-        return $this->shorts->updateAsRedHouse($this->id($request), (int) $request->userId, $request->all(), $request->ip());
-    }
+{
+    return $this->shorts->updateAsRedHouse(
+        $this->id($request),
+        (int) $request->userId,
+        $request->all(),
+        $request->ip()
+    );
+}
 
     public function listingChoices(): array
     {

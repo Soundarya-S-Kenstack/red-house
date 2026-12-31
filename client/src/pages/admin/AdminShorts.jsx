@@ -120,7 +120,15 @@ function ShortsTable({ view }) {
                 <Td>
                   <div className="flex gap-2">
                     {report?.status === "pending" && <Button size="sm" variant="outline" onClick={() => run(() => api.put(`/admin/shorts/reports/${report.id}/dismiss`), "Report dismissed")}>Dismiss</Button>}
-                    {item && !short.agentId && <Button size="sm" variant="outline" onClick={() => setEditing(item)}>Edit</Button>}
+                    {item && (
+  <Button
+    size="sm"
+    variant="outline"
+    onClick={() => setEditing(item)}
+  >
+    Edit
+  </Button>
+)}
                     {["pending", "rejected"].includes(short.status) && <Button size="sm" onClick={() => setStatus(short, "published")}>Approve</Button>}
                     {short.status === "pending" && <Button size="sm" variant="outline" onClick={() => setDeciding({ short, status: "rejected", initial: "" })}>Reject</Button>}
                     {["published", "archived"].includes(short.status) && <Button size="sm" variant="danger" onClick={() => setDeciding({ short, status: "removed", initial: report ? REPORT_REASONS[report.reason] : "" })}>Remove</Button>}

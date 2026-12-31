@@ -385,9 +385,9 @@ class ShortsService
     public function updateAsRedHouse(string $publicId, int $adminId, array $data, string $ip): array
     {
         $row = $this->posts->findAny($publicId, $adminId);
-        if (!$row || $row['agent_id'] !== null) {
-            throw new ApiException('Short not found', 404);
-        }
+        if (!$row) {
+    throw new ApiException('Short not found', 404);
+}
         $updates = $this->contentUpdates($row, $data);
         $media = $this->newMedia($row, $data, $adminId);
         $this->saveEdits($row, $updates, $media, function () use ($row, $updates, $media, $adminId, $ip) {

@@ -134,7 +134,16 @@ export default function ShortForm({ short, asRedHouse = false, onDone }) {
         const [listingKind, listingId] = f.listing.split(":");
         saved = await api.post(asRedHouse ? "/admin/shorts" : "/agent/shorts", { ...video, ...details, ...(kind === "listing" ? { listingKind, listingId } : {}) });
       }
-      toast(saved.status === "pending" ? "Sent for approval. It goes live once Red House approves it." : asRedHouse && !editing ? "Short is live" : "Short updated", "success");
+      toast(
+  asRedHouse && editing
+    ? "Changes saved successfully."
+    : saved.status === "pending"
+      ? "Sent for approval. It goes live once Red House approves it."
+      : asRedHouse
+        ? "Short is live"
+        : "Short updated",
+  "success"
+);
       onDone();
     } catch (err) {
       toast(err.message, "danger");
